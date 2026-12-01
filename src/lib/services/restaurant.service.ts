@@ -63,6 +63,7 @@ function mapRestaurant(row: {
   id: string;
   name: string;
   slug: string;
+  is_public: boolean;
   description: string | null;
   status: Restaurant["status"];
   owner_user_id?: string | null;
@@ -108,6 +109,7 @@ function mapRestaurant(row: {
     id: row.id,
     name: row.name,
     slug: row.slug,
+    isPublic: row.is_public,
     description: row.description ?? "",
     status: row.status,
     ownerUserId: row.owner_user_id ?? undefined,
@@ -257,7 +259,7 @@ export const restaurantService = {
     if (!supabase) {
       return [];
     }
-    const { data, error } = await supabase.from("restaurants").select("*").eq("status", "active").is("deleted_at", null).order("created_at", { ascending: false });
+    const { data, error } = await supabase.from("restaurants").select("*").eq("status", "active").eq("is_public", true).is("deleted_at", null).order("created_at", { ascending: false });
 
     if (error || !data?.length) {
       return [];
@@ -285,6 +287,7 @@ export const restaurantService = {
       .select("*")
       .eq("slug", slug)
       .eq("status", "active")
+      .eq("is_public", true)
       .is("deleted_at", null)
       .maybeSingle();
 
@@ -346,6 +349,7 @@ export const restaurantService = {
       .select("*")
       .eq("slug", slug)
       .eq("status", "active")
+      .eq("is_public", true)
       .is("deleted_at", null)
       .maybeSingle();
 
@@ -434,7 +438,7 @@ export const restaurantService = {
     const { data, error } = await supabase
       .from("restaurants")
       .select(
-        "id,name,slug,description,status,owner_user_id,owner_name,owner_email,deactivated_at,deleted_at,logo_url,banner_url,primary_color,secondary_color,background_color,surface_color,text_color,muted_color,border_color,nav_background_color,nav_text_color,menu_background_image_url,public_banner_size,whatsapp,address,address_reference,city,business_type,public_category,latitude,longitude,maps_url",
+        "id,name,slug,description,status,is_public,owner_user_id,owner_name,owner_email,deactivated_at,deleted_at,logo_url,banner_url,primary_color,secondary_color,background_color,surface_color,text_color,muted_color,border_color,nav_background_color,nav_text_color,menu_background_image_url,public_banner_size,whatsapp,address,address_reference,city,business_type,public_category,latitude,longitude,maps_url",
       )
       .eq("id", restaurantId)
       .eq("status", "active")

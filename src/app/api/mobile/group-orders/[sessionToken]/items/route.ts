@@ -21,7 +21,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ ses
 
   const supabase = await getMobileGroupAdmin();
   if (!supabase) return mobileGroupError("service-role-required", 500);
-  const { data: session } = await supabase.from("group_order_sessions").select("id,restaurant_id,multisite_enabled,multisite_max_pickups,status,expires_at").eq("public_token", sessionToken).maybeSingle();
+  const { data: session } = await supabase.from("group_order_sessions").select("id,restaurant_id,multisite_enabled,multisite_max_pickups,status,expires_at,restaurants!inner(is_public)").eq("restaurants.is_public", true).eq("public_token", sessionToken).maybeSingle();
   if (!session || session.status !== "open" || new Date(session.expires_at).getTime() <= Date.now()) return mobileGroupError("closed", 409);
 
   const { data: participant } = await supabase.from("group_order_participants").select("id").eq("session_id", session.id).eq("participant_token", parsed.data.participantToken).maybeSingle();
@@ -44,6 +44,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ ses
     .select("id")
     .eq("id", itemRestaurantId)
     .eq("status", "active")
+    .eq("is_public", true)
     .is("deleted_at", null)
     .maybeSingle();
   if (!itemRestaurant) return mobileGroupError("restaurant-unavailable", 404);

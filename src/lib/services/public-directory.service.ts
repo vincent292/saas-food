@@ -52,6 +52,7 @@ type AnnouncementRow = {
 
 type DirectoryCacheEntry = {
   expiresAt: number;
+  restaurantIds: string;
   value: PublicDirectory;
 };
 
@@ -195,12 +196,6 @@ export const publicDirectoryService = {
     city?: string;
     businessType?: string;
   } = {}): Promise<PublicDirectory> {
-    const cacheKey = directoryCacheKey({ search, category, city, businessType });
-    const cached = directoryCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.value;
-    }
-
     if (!hasSupabaseEnv()) {
       return emptyDirectory();
     }
@@ -214,6 +209,13 @@ export const publicDirectoryService = {
 
     if (!restaurantIds.length) {
       return emptyDirectory();
+    }
+
+    const cacheKey = directoryCacheKey({ search, category, city, businessType });
+    const visibleRestaurantIds = restaurantIds.join(",");
+    const cached = directoryCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now() && cached.restaurantIds === visibleRestaurantIds) {
+      return cached.value;
     }
 
     const since7d = daysAgoIso(7);
@@ -427,6 +429,7 @@ export const publicDirectoryService = {
 
     directoryCache.set(cacheKey, {
       expiresAt: Date.now() + DIRECTORY_CACHE_TTL_MS,
+      restaurantIds: visibleRestaurantIds,
       value: directory,
     });
 

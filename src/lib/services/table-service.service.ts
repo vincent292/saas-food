@@ -8,7 +8,7 @@ import type { PosSession } from "@/app/api/mobile/pos/_shared";
 export async function getPublicTable(slug: string, code: string) {
   const db = createAdminClient();
   if (!db) throw new Error("table-unavailable");
-  const { data: restaurant } = await db.from("restaurants").select("id,name,slug,business_type").eq("slug", slug).eq("status", "active").is("deleted_at", null).maybeSingle();
+  const { data: restaurant } = await db.from("restaurants").select("id,name,slug,business_type").eq("slug", slug).eq("status", "active").eq("is_public", true).is("deleted_at", null).maybeSingle();
   if (!restaurant || !businessTypeSupportsTableQr(restaurant.business_type)) throw new Error("table-unavailable");
   const [{ data: table }, { data: settings }, { data: cash }] = await Promise.all([
     db.from("tables").select("id,name,code").eq("restaurant_id", restaurant.id).eq("code", code).eq("is_active", true).maybeSingle(),

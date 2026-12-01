@@ -358,6 +358,7 @@ async function validatePublicRestaurant(supabase: Awaited<ReturnType<typeof crea
     .eq("id", restaurantId)
     .eq("slug", restaurantSlug)
     .eq("status", "active")
+    .eq("is_public", true)
     .is("deleted_at", null)
     .maybeSingle();
 
@@ -944,6 +945,7 @@ export async function createGroupOrderSessionAction(formData: FormData) {
     .select("id,slug")
     .eq("slug", parsed.data.restaurantSlug)
     .eq("status", "active")
+    .eq("is_public", true)
     .is("deleted_at", null)
     .maybeSingle();
 
@@ -1032,7 +1034,8 @@ export async function joinGroupOrderSessionAction(formData: FormData) {
 
   const { data: session } = await admin
     .from("group_order_sessions")
-    .select("id,status,expires_at,restaurant_id")
+    .select("id,status,expires_at,restaurant_id,restaurants!inner(is_public)")
+    .eq("restaurants.is_public", true)
     .eq("public_token", parsed.data.sessionToken)
     .maybeSingle();
 
@@ -1081,7 +1084,7 @@ export async function joinGroupByCodeAction(formData: FormData) {
   if (!parsed.success) redirect("/?grupoError=codigo");
   const admin = createAdminClient();
   if (!admin) redirect("/?grupoError=servicio");
-  const { data: session } = await admin.from("group_order_sessions").select("public_token,restaurants!inner(slug)").eq("public_token", parsed.data.code).eq("status", "open").maybeSingle();
+  const { data: session } = await admin.from("group_order_sessions").select("public_token,restaurants!inner(slug)").eq("public_token", parsed.data.code).eq("restaurants.is_public", true).eq("status", "open").maybeSingle();
   const restaurant = session?.restaurants as unknown as { slug?: string } | null;
   if (!session || !restaurant?.slug) redirect("/?grupoError=no-encontrado");
   redirect(publicRestaurantPath(restaurant.slug, `grupo/${session.public_token}`));
@@ -1100,7 +1103,8 @@ export async function addGroupOrderItemAction(input: unknown) {
 
   const { data: session } = await admin
     .from("group_order_sessions")
-    .select("id,restaurant_id,multisite_enabled,multisite_max_pickups,status,expires_at")
+    .select("id,restaurant_id,multisite_enabled,multisite_max_pickups,status,expires_at,restaurants!inner(is_public)")
+    .eq("restaurants.is_public", true)
     .eq("public_token", parsed.data.sessionToken)
     .maybeSingle();
 
@@ -1145,6 +1149,7 @@ export async function addGroupOrderItemAction(input: unknown) {
     .select("id")
     .eq("id", itemRestaurantId)
     .eq("status", "active")
+    .eq("is_public", true)
     .is("deleted_at", null)
     .maybeSingle();
   if (!itemRestaurant) {
@@ -1712,7 +1717,7 @@ export async function submitGroupOrderSessionAction(formData: FormData) {
     }
 
     const [restaurantsResult, settingsResult, hoursResult, cashResult, queuesResult, activeOrdersResult, recentOrdersResult] = await Promise.all([
-      writeClient.from("restaurants").select("id,name,slug,city,latitude,longitude,status,deleted_at").in("id", sourceRestaurantIds),
+      writeClient.from("restaurants").select("id,name,slug,city,latitude,longitude,status,deleted_at").in("id", sourceRestaurantIds).eq("is_public", true),
       writeClient.from("restaurant_settings").select("restaurant_id,delivery_enabled,min_order_amount").in("restaurant_id", sourceRestaurantIds),
       writeClient.from("business_hours").select("restaurant_id,day_of_week,opens_at,closes_at,is_closed").in("restaurant_id", sourceRestaurantIds),
       writeClient.from("cash_sessions").select("restaurant_id").in("restaurant_id", sourceRestaurantIds).eq("status", "open"),

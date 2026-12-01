@@ -58,6 +58,7 @@ export async function POST(request: Request) {
     .select("id,slug")
     .eq("slug", parsed.data.restaurantSlug)
     .eq("status", "active")
+    .eq("is_public", true)
     .is("deleted_at", null)
     .maybeSingle();
 

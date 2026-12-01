@@ -256,6 +256,7 @@ export type Database = {
         id: string;
         name: string;
         slug: string;
+        is_public: boolean;
         description: string | null;
         status: Database["public"]["Enums"]["restaurant_status"];
         logo_url: string | null;

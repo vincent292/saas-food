@@ -56,6 +56,7 @@ export async function getRestaurantDeliveryQuote(
       .select("id,city,latitude,longitude")
       .eq("id", input.restaurantId)
       .eq("status", "active")
+      .eq("is_public", true)
       .is("deleted_at", null)
       .maybeSingle(),
     client

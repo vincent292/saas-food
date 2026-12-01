@@ -42,6 +42,7 @@ export type Restaurant = {
   id: string;
   name: string;
   slug: string;
+  isPublic: boolean;
   description: string;
   status: RestaurantStatus;
   ownerUserId?: string;

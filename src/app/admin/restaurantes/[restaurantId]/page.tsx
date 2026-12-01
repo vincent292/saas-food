@@ -35,8 +35,8 @@ export default async function RestaurantOverviewPage({ params }: { params: Promi
         <SectionTitle
           action={
             <div className="flex flex-wrap gap-2">
-              <Link className={buttonClasses("secondary")} href={publicRestaurantPath(restaurant.slug)}>
-                Ver menú
+              <Link className={buttonClasses("secondary")} href={restaurant.isPublic ? publicRestaurantPath(restaurant.slug) : `/admin/restaurantes/${restaurant.id}/catalogo-privado`}>
+                {restaurant.isPublic ? "Ver menú" : "Ver catálogo privado"}
               </Link>
               <Link className={buttonClasses("secondary")} href={`/admin/restaurantes/${restaurant.id}/soporte`}>
                 Soporte
@@ -63,8 +63,8 @@ export default async function RestaurantOverviewPage({ params }: { params: Promi
         <Card>
           <div className="grid gap-4 lg:grid-cols-4">
             <div>
-              <p className="text-xs font-black uppercase text-[var(--color-secondary-text)]">URL pública</p>
-              <p className="mt-1 text-lg font-black">{publicRestaurantPath(restaurant.slug)}</p>
+              <p className="text-xs font-black uppercase text-[var(--color-secondary-text)]">Publicación</p>
+              <p className="mt-1 text-lg font-black">{restaurant.isPublic ? publicRestaurantPath(restaurant.slug) : "Privado"}</p>
             </div>
             <div>
               <p className="text-xs font-black uppercase text-[var(--color-secondary-text)]">Ciudad</p>

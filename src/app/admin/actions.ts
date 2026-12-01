@@ -2540,6 +2540,48 @@ export async function setRestaurantStatusAction(formData: FormData) {
   redirect(`${returnTo}?status=1`);
 }
 
+export async function setRestaurantVisibilityAction(formData: FormData) {
+  const { supabase } = await requireSuperadmin();
+  const parsed = z.object({ restaurantId: z.string().uuid(), visibility: z.enum(["public", "private"]) }).safeParse({
+    restaurantId: formData.get("restaurantId"),
+    visibility: formData.get("visibility"),
+  });
+  const returnTo = "/admin/restaurantes";
+
+  if (!parsed.success) {
+    redirect(returnTo + "?visibility=error");
+  }
+
+  const isPublic = parsed.data.visibility === "public";
+  const { data: restaurant, error } = await supabase
+    .from("restaurants")
+    .update({ is_public: isPublic })
+    .eq("id", parsed.data.restaurantId)
+    .is("deleted_at", null)
+    .select("id,slug")
+    .maybeSingle();
+
+  if (error || !restaurant) {
+    redirect(returnTo + "?visibility=error");
+  }
+
+  await supabase.rpc("write_admin_audit", {
+    p_action: "restaurant_visibility_changed",
+    p_entity_type: "restaurant",
+    p_entity_id: restaurant.id,
+    p_restaurant_id: restaurant.id,
+    p_metadata: { is_public: isPublic },
+  });
+
+  revalidatePath("/");
+  revalidatePath("/sitemap.xml");
+  revalidatePath(publicRestaurantPath(restaurant.slug));
+  revalidatePath(`/r/${restaurant.slug}`, "layout");
+  revalidatePath(returnTo);
+  revalidatePath(`${returnTo}/${restaurant.id}`);
+  redirect(returnTo + "?visibility=" + parsed.data.visibility);
+}
+
 export async function setOwnerAccountStatusAction(formData: FormData) {
   const fallbackRestaurantId = String(formData.get("restaurantId") || "");
   const returnTo = adminReturnTo(formData, fallbackRestaurantId ? `/admin/restaurantes/${fallbackRestaurantId}/cuenta` : "/admin/restaurantes");

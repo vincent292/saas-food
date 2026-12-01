@@ -75,6 +75,11 @@ export const bankGroupPaymentService = {
   },
   async operate(access: GroupBankAccess, input: { participantId: string; restaurantId: string; mode: "qr" | "cash" | "reset"; payingOther: boolean }) {
     const { admin, session } = await context(access);
+    if (input.mode !== "reset") {
+      const ids = [...new Set([session.restaurant_id, input.restaurantId])];
+      const restaurants = check(await admin.from("restaurants").select("id").in("id", ids).eq("is_public", true)) ?? [];
+      if (restaurants.length !== ids.length) throw new Error("invalid-restaurant");
+    }
     const reserved = check(await admin.rpc("reserve_baneco_group_bill", { p_session: session.id, p_secret: access.secret, p_host: access.host,
       p_participant: input.participantId, p_restaurant: input.restaurantId, p_mode: input.mode, p_paying_other: input.payingOther })) as
       { claimed?: boolean; billId?: string; request?: { id: string } };

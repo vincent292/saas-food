@@ -7,12 +7,13 @@ import { platformWhatsAppService } from "@/lib/services/platform-whatsapp.servic
 export default async function PlatformWhatsAppPage({
   searchParams,
 }: {
-  searchParams: Promise<{ saved?: string; error?: string }>;
+  searchParams: Promise<{ saved?: string; error?: string; pilot?: string }>;
 }) {
-  const [profile, query, settings] = await Promise.all([
+  const [profile, query, settings, pilotModel] = await Promise.all([
     authService.getCurrentProfile(),
     searchParams,
     platformWhatsAppService.getSettings(),
+    platformWhatsAppService.getCatalogPilotModel(),
   ]);
 
   if (!profile) {
@@ -29,6 +30,8 @@ export default async function PlatformWhatsAppPage({
     <AdminLayout active="/admin/whatsapp" title="WhatsApp global">
       <PlatformWhatsAppSettingsClient
         feedback={query.error}
+        pilotFeedback={query.pilot}
+        pilotModel={pilotModel}
         saved={query.saved === "1"}
         settings={settings}
         whatsappConfigured={whatsappConfigured}

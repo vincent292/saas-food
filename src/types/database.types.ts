@@ -241,6 +241,7 @@ export type Database = {
       platform_whatsapp_settings: Row<{
         id: string;
         bot_enabled: boolean;
+        catalog_pilot_model: "off" | "luna" | "spark" | "gemini";
         response_tone: "friendly" | "direct" | "formal";
         welcome_message: string | null;
         restaurant_picker_message: string | null;

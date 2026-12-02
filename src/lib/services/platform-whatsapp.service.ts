@@ -47,6 +47,13 @@ function emptyToNull(value: string) {
 }
 
 export const platformWhatsAppService = {
+  async getCatalogPilotModel() {
+    const admin = createAdminClient();
+    if (!admin) return "off" as const;
+    const { data } = await admin.from("platform_whatsapp_settings").select("catalog_pilot_model").eq("id", "default").maybeSingle();
+    return data?.catalog_pilot_model ?? "off";
+  },
+
   async getSettings() {
     const admin = createAdminClient();
     if (!admin) {

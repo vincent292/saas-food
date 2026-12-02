@@ -1,0 +1,175 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import ts from "typescript";
+import { PGlite } from "@electric-sql/pglite";
+import { catalogPilotKeyNames, catalogPilotLabels, catalogPilotModels } from "../supabase/functions/_shared/whatsapp-catalog-models.ts";
+import { catalogQuestionText, interpretCatalogQuestion, isCatalogPilotTester } from "../supabase/functions/_shared/whatsapp-catalog-pilot.ts";
+
+const menuQuestion = "quiero ver el menú";
+const combinedQuestion = "mm y que pizzas tiene y que promoociones";
+const restaurantId = "demo-restaurant";
+const testerPhone = "59170000001";
+
+test("Model pilot only serves the configured tester on the dedicated restaurant channel", () => {
+  const scope = { restaurantId, testerPhone: "+591 7000 0001" };
+  assert.equal(isCatalogPilotTester(scope, restaurantId, testerPhone), true);
+  assert.equal(isCatalogPilotTester(scope, restaurantId, "59170000002"), false);
+  assert.equal(isCatalogPilotTester(scope, "other-restaurant", testerPhone), false);
+  assert.equal(isCatalogPilotTester(scope, null, testerPhone), false);
+  assert.equal(isCatalogPilotTester({ restaurantId }, restaurantId, testerPhone), false);
+});
+
+test("menu, product questions and two-part questions still work without the provider", async () => {
+  assert.deepEqual(await interpretCatalogQuestion(menuQuestion, "luna"), { kind: "menu", query: "", promotions: false, source: "rules" });
+  assert.deepEqual(await interpretCatalogQuestion("¿qué hamburguesas tiene?", "luna"), { kind: "catalog", query: "hamburguesas", promotions: false, source: "rules" });
+  assert.deepEqual(await interpretCatalogQuestion(combinedQuestion, "luna"), { kind: "catalog", query: "pizzas", promotions: true, source: "rules" });
+  assert.deepEqual(await interpretCatalogQuestion("¿hay promos?", "luna"), { kind: "catalog", query: "", promotions: true, source: "rules" });
+});
+
+test("purchase commands and checkout data never reach the classifier", async () => {
+  let requests = 0;
+  const mustNotCall = async () => { requests++; return new Response(null, { status: 500 }); };
+  for (const text of [
+    "agregame dos clásicas", "quiero una pizza", "me das una clásica", "¿dos hamburguesas?", "agrega una pizza del menú", "confirmo",
+    "¿me llamas al 700 00001?", "¿la dirección es calle falsa?", "mi correo es qa@example.test",
+  ]) {
+    assert.equal(catalogQuestionText(text), null);
+    assert.equal(await interpretCatalogQuestion(text, "luna", "test-secret", mustNotCall), null);
+  }
+  assert.equal(requests, 0);
+});
+
+function modelReply(value) {
+  return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(value) }] }] });
+}
+
+test("uses Luna with structured output and only the current catalog question", async () => {
+  const result = await interpretCatalogQuestion("¿y la de pollo?", "luna", "test-secret", async (url, init) => {
+    assert.equal(url, "https://api.openai.com/v1/responses");
+    const body = JSON.parse(init.body);
+    assert.equal(body.model, "gpt-6-luna");
+    assert.equal(body.input, "¿y la de pollo?");
+    assert.equal(body.store, false);
+    assert.equal(body.text.format.strict, true);
+    assert.equal(body.tools, undefined);
+    assert.equal(body.previous_response_id, undefined);
+    return modelReply({ kind: "catalog", query: "pollo frito", promotions: false });
+  });
+  assert.deepEqual(result, { kind: "catalog", query: "pollo frito", promotions: false, source: "model" });
+});
+
+test("uses the selected Meta or Gemini endpoint and validates structured catalog intent", async () => {
+  const decision = { kind: "catalog", query: "pizza vegetariana", promotions: true };
+  const text = JSON.stringify(decision);
+  const spark = await interpretCatalogQuestion(combinedQuestion, "spark", "meta-secret", async (url, init) => {
+    assert.equal(url, "https://api.meta.ai/v1/chat/completions");
+    assert.equal(init.headers.Authorization, "Bearer meta-secret");
+    const body = JSON.parse(init.body);
+    assert.equal(body.model, "muse-spark-1.3-contributor");
+    assert.equal(body.messages[1].content, combinedQuestion);
+    assert.equal(body.response_format.json_schema.strict, true);
+    return Response.json({ choices: [{ finish_reason: "stop", message: { content: text } }] });
+  });
+  const gemini = await interpretCatalogQuestion(combinedQuestion, "gemini", "google-secret", async (url, init) => {
+    assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent");
+    assert.equal(init.headers["x-goog-api-key"], "google-secret");
+    const body = JSON.parse(init.body);
+    assert.equal(body.contents[0].parts[0].text, combinedQuestion);
+    assert.equal(body.generationConfig.responseMimeType, "application/json");
+    assert.equal(body.generationConfig.responseJsonSchema.additionalProperties, false);
+    return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ thought: true, text: "ignored" }, { text }] } }] });
+  });
+  assert.deepEqual(spark, { ...decision, source: "model" });
+  assert.deepEqual(gemini, { ...decision, source: "model" });
+});
+
+test("provider errors and malformed model output fall back to the same catalog intent", async () => {
+  const expected = { kind: "catalog", query: "pizzas", promotions: true, source: "rules" };
+  assert.deepEqual(await interpretCatalogQuestion(combinedQuestion, "luna", "x", async () => new Response(null, { status: 429 })), expected);
+  assert.deepEqual(await interpretCatalogQuestion(combinedQuestion, "luna", "x", async () => { throw new Error("timeout"); }), expected);
+  assert.deepEqual(await interpretCatalogQuestion(combinedQuestion, "luna", "x", async () => modelReply({ kind: "order", query: 17 })), expected);
+  assert.deepEqual(await interpretCatalogQuestion(combinedQuestion, "luna", "x", async () => modelReply({ kind: "other", query: "", promotions: false })), expected);
+});
+
+test("the webhook answers with the current restaurant's prices and explicit promotions while keeping the draft", async () => {
+  const path = new URL("../supabase/functions/whatsapp-webhook/index.ts", import.meta.url);
+  const source = ts.createSourceFile(path.pathname, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
+  const declaration = source.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === "answerPilotCatalogQuestion");
+  assert.ok(declaration);
+  const code = ts.transpileModule(declaration.getText(source), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  let selectedModel = "spark";
+  const db = { from: (table) => {
+    assert.equal(table, "platform_whatsapp_settings");
+    return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { catalog_pilot_model: selectedModel } }) }) }) };
+  } };
+  const dependencies = {
+    Deno: { env: { get: (key) => ({ WHATSAPP_CATALOG_PILOT_RESTAURANT_ID: restaurantId, WHATSAPP_CATALOG_PILOT_TEST_PHONE: testerPhone })[key] } },
+    catalogPilotModels, catalogPilotKeyNames, catalogPilotLabels,
+    isCatalogPilotTester,
+    catalogQuestionText,
+    interpretCatalogQuestion,
+    getOpenDraft: async () => ({ checkout_step: "variant" }),
+    listProducts: async (_db, id) => {
+      assert.equal(id, restaurantId);
+      return [
+        { name: "Pizza margarita", price: 45, product_kind: "standard", is_featured: true },
+        { name: "Promo del día", price: 50, product_kind: "promotion" },
+      ];
+    },
+    listCategories: async () => [],
+    formatMoney: String,
+    parseGlobalCatalogSearchInput: (query) => ({ query }),
+    scoreLocalCatalogMatch: (search, product) => search.query === "pizzas" && product.name.startsWith("Pizza") ? 100 : 0,
+    sendWhatsAppTextMessage: async (message) => {
+      assert.equal(message.to, testerPhone);
+      assert.ok(message.body.includes("Reglas de respaldo · " + catalogPilotLabels[selectedModel] + " sin clave"));
+      assert.match(message.body, /Pizza margarita — Bs 45/);
+      assert.match(message.body.split("Promociones vigentes:")[1], /Promo del día — Bs 50/);
+      assert.doesNotMatch(message.body.split("Promociones vigentes:")[1], /Pizza margarita/);
+    },
+    updateConversationState: () => assert.fail("looking at the menu should preserve an active draft"),
+  };
+  const answer = Function(...Object.keys(dependencies), code + "\nreturn answerPilotCatalogQuestion;")(...Object.values(dependencies));
+  const conversation = { id: "draft", state: "drafting_order" };
+  assert.equal(await answer(db, { from_phone: testerPhone }, conversation, restaurantId, combinedQuestion), true);
+  assert.equal(await answer(db, { from_phone: "59170000002" }, conversation, restaurantId, combinedQuestion), false);
+  selectedModel = "gemini";
+  assert.equal(await answer(db, { from_phone: testerPhone }, conversation, restaurantId, combinedQuestion), true);
+  selectedModel = "off";
+  assert.equal(await answer(db, { from_phone: testerPhone }, conversation, restaurantId, combinedQuestion), false);
+  selectedModel = "spark";
+  dependencies.getOpenDraft = async () => ({ checkout_step: "address" });
+  const checkoutAnswer = Function(...Object.keys(dependencies), code + "\nreturn answerPilotCatalogQuestion;")(...Object.values(dependencies));
+  assert.equal(await checkoutAnswer(db, { from_phone: testerPhone }, conversation, restaurantId, combinedQuestion), false);
+});
+
+test("the database accepts only the three pilot models and pause, and only Superadmin can switch", async () => {
+  const db = new PGlite();
+  const directory = new URL("../supabase/migrations/", import.meta.url);
+  try {
+    await db.exec(`
+      create role authenticated;
+      create role service_role bypassrls;
+      create schema auth;
+      create table auth.users (id uuid primary key);
+      create function public.is_superadmin() returns boolean language sql stable as $$
+        select current_setting('test.role', true) = 'superadmin'
+      $$;
+      create function public.set_updated_at() returns trigger language plpgsql as $$
+        begin new.updated_at := now(); return new; end $$;
+    `);
+    await db.exec(readFileSync(new URL("0088_platform_whatsapp_settings.sql", directory), "utf8"));
+    await db.exec(readFileSync(new URL("20261201030116_whatsapp_catalog_pilot_model.sql", directory), "utf8"));
+    await db.exec("set role authenticated; set test.role = 'owner'");
+    assert.deepEqual((await db.query("update platform_whatsapp_settings set catalog_pilot_model = 'gemini' returning id")).rows, []);
+    await db.exec("set test.role = 'superadmin'");
+    assert.deepEqual((await db.query("select catalog_pilot_model from platform_whatsapp_settings")).rows, [{ catalog_pilot_model: "spark" }]);
+    for (const catalog_pilot_model of catalogPilotModels) {
+      assert.deepEqual((await db.query("update platform_whatsapp_settings set catalog_pilot_model = $1 returning catalog_pilot_model", [catalog_pilot_model])).rows, [{ catalog_pilot_model }]);
+    }
+    await assert.rejects(db.query("update platform_whatsapp_settings set catalog_pilot_model = 'arbitrary'"), /catalog_pilot_model_check/);
+  } finally {
+    await db.close();
+  }
+});

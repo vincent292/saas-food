@@ -3,6 +3,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.108.2";
 import { AsyncLocalStorage } from 'node:async_hooks';
 // @ts-expect-error -- Deno requires the .ts extension for local Edge Function imports.
 import { decryptWhatsAppToken } from '../_shared/whatsapp-credentials.ts';
+// @ts-expect-error -- Deno requires the .ts extension for local Edge Function imports.
+import { catalogQuestionText, interpretCatalogQuestion, isCatalogPilotTester } from "../_shared/whatsapp-catalog-pilot.ts";
+// @ts-expect-error -- Deno requires the .ts extension for local Edge Function imports.
+import { catalogPilotKeyNames, catalogPilotLabels, catalogPilotModels } from "../_shared/whatsapp-catalog-models.ts";
 
 type WhatsAppChannel = { key: string; restaurantId: string | null; phoneNumberId: string; token: string; freeEntryExpiresAt?: string };
 // Scoped to each asynchronous message, never mutable shared credentials.
@@ -1145,6 +1149,15 @@ async function handleIncomingWhatsAppMessage(supabase: ReturnType<typeof createS
     }
   }
 
+  if (
+    command.kind === "text" &&
+    fixedRestaurantId &&
+    conversation.restaurant_id === fixedRestaurantId &&
+    await answerPilotCatalogQuestion(supabase, row, conversation, fixedRestaurantId, command.text)
+  ) {
+    return;
+  }
+
   if (conversation.state === "drafting_order") {
     const draft = await getOpenDraft(supabase, conversation.id);
     if (draft && (await consumeDraftInput(supabase, row, conversation, draft))) {
@@ -1478,6 +1491,73 @@ async function listProducts(
   }
 
   return ((data ?? []) as ProductSummaryRow[]).filter((product) => isProductCurrentlyOrderable(product));
+}
+
+async function answerPilotCatalogQuestion(
+  supabase: ReturnType<typeof createSupabaseAdminClient>,
+  row: WhatsAppMessageRow,
+  conversation: WhatsAppConversationRow,
+  restaurantId: string,
+  input: string,
+) {
+  if (!isCatalogPilotTester({
+    restaurantId: Deno.env.get("WHATSAPP_CATALOG_PILOT_RESTAURANT_ID") ?? Deno.env.get("WHATSAPP_LUNA_RESTAURANT_ID"),
+    testerPhone: Deno.env.get("WHATSAPP_CATALOG_PILOT_TEST_PHONE") ?? Deno.env.get("WHATSAPP_LUNA_TEST_PHONE"),
+  }, restaurantId, row.from_phone)) return false;
+  if (!["idle", "browsing_menu", "drafting_order"].includes(conversation.state)) return false;
+  const question = catalogQuestionText(input);
+  if (!question) return false;
+  if (conversation.state === "drafting_order") {
+    const draft = await getOpenDraft(supabase, conversation.id);
+    if (draft && !["catalog", "variant", "option", "quantity"].includes(draft.checkout_step)) return false;
+  }
+
+  const { data } = await supabase.from("platform_whatsapp_settings").select("catalog_pilot_model").eq("id", "default").maybeSingle();
+  const model = catalogPilotModels.find((option) => option === data?.catalog_pilot_model);
+  if (!model || model === "off") return false;
+  const apiKey = Deno.env.get(catalogPilotKeyNames[model])?.trim();
+  const intent = await interpretCatalogQuestion(question, model, apiKey);
+  if (!intent) return false;
+  const [products, categories] = await Promise.all([
+    listProducts(supabase, restaurantId),
+    listCategories(supabase, restaurantId),
+  ]);
+  const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
+  const productLines = (items: ProductSummaryRow[]) => items.slice(0, 5)
+    .map((product) => `• ${product.name} — Bs ${formatMoney(product.price)}`).join("\n");
+  const sections: string[] = [];
+  if (intent.kind === "menu") {
+    const names = categories.filter((category) => products.some((product) => product.category_id === category.id))
+      .slice(0, 8).map((category) => category.name);
+    if (names.length) sections.push(`En la carta tenemos ${names.join(", ")}.`);
+    if (products.length) sections.push(`Estas son algunas opciones:\n${productLines(products)}`);
+    if (!products.length) sections.push("Por ahora no veo productos disponibles en la carta.");
+  } else if (intent.query) {
+    const search = parseGlobalCatalogSearchInput(intent.query);
+    const matches = products.map((product) => ({
+      product,
+      score: scoreLocalCatalogMatch(search, product, categoryNames.get(product.category_id ?? "") ?? null),
+    })).filter(({ score }) => score >= 55).sort((a, b) => b.score - a.score).map(({ product }) => product);
+    sections.push(matches.length
+      ? `Encontré estas opciones:\n${productLines(matches)}`
+      : `Por ahora no encontré opciones para «${intent.query}» en la carta.`);
+  }
+  if (intent.promotions) {
+    const promotions = products.filter((product) => product.product_kind === "promotion");
+    sections.push(promotions.length
+      ? `Promociones vigentes:\n${productLines(promotions)}`
+      : "Por ahora no hay promociones activas en la carta.");
+  }
+  if (!sections.length) return false;
+
+  const modelLabel = catalogPilotLabels[model];
+  const source = intent.source === "model" ? modelLabel : `Reglas de respaldo · ${modelLabel} ${apiKey ? "sin respuesta utilizable" : "sin clave"}`;
+  sections.push(`Modo prueba · ${source}`);
+  await sendWhatsAppTextMessage({ to: row.from_phone, body: sections.join("\n\n") });
+  if (conversation.state !== "drafting_order") {
+    await updateConversationState(supabase, conversation.id, "browsing_menu", "catalog_question", row.message_id);
+  }
+  return true;
 }
 
 async function listGlobalCatalogProducts(supabase: ReturnType<typeof createSupabaseAdminClient>) {

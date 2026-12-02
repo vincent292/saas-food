@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { platformWhatsAppService } from "@/lib/services/platform-whatsapp.service";
 import { createClient } from "@/lib/supabase/server";
+import { catalogPilotModels } from "../../../../supabase/functions/_shared/whatsapp-catalog-models";
 
 const settingsSchema = z.object({
   botEnabled: z.boolean(),
@@ -29,11 +30,11 @@ async function requireSuperadmin() {
     redirect("/admin?error=superadmin-required");
   }
 
-  return data.user;
+  return { supabase, user: data.user };
 }
 
 export async function savePlatformWhatsAppSettingsAction(formData: FormData) {
-  const user = await requireSuperadmin();
+  const { user } = await requireSuperadmin();
   const parsed = settingsSchema.safeParse({
     botEnabled: formData.get("botEnabled") === "on",
     responseTone: formData.get("responseTone"),
@@ -55,4 +56,16 @@ export async function savePlatformWhatsAppSettingsAction(formData: FormData) {
 
   revalidatePath("/admin/whatsapp");
   redirect(result.ok ? "/admin/whatsapp?saved=1" : `/admin/whatsapp?error=${result.error}`);
+}
+
+export async function saveCatalogPilotModelAction(formData: FormData) {
+  const { supabase, user } = await requireSuperadmin();
+  const model = z.enum(catalogPilotModels).safeParse(formData.get("catalogPilotModel"));
+  if (!model.success) redirect("/admin/whatsapp?pilot=error");
+
+  const { data, error } = await supabase.from("platform_whatsapp_settings")
+    .update({ catalog_pilot_model: model.data, updated_by: user.id }).eq("id", "default").select("id").maybeSingle();
+  if (error || !data) redirect("/admin/whatsapp?pilot=error");
+  revalidatePath("/admin/whatsapp");
+  redirect("/admin/whatsapp?pilot=saved");
 }

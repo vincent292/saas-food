@@ -6,7 +6,7 @@ import test from 'node:test';
 import ts from 'typescript';
 import { PGlite } from '@electric-sql/pglite';
 
-const require = createRequire(import.meta.url);
+const require = createRequire(new URL("../supabase/functions/whatsapp-webhook/index.ts", import.meta.url));
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const restaurantId = '11111111-1111-4111-8111-111111111111';
 const channel = { key: '101', phoneNumberId: '101', token: 'branch-private-token', restaurantId };

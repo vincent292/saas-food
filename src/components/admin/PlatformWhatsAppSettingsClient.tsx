@@ -1,12 +1,14 @@
 "use client";
 
 import { Bot, Clock3, MessageSquareText, Save, ShieldCheck } from "lucide-react";
-import { savePlatformWhatsAppSettingsAction } from "@/app/admin/whatsapp/actions";
+import { saveCatalogPilotModelAction, savePlatformWhatsAppSettingsAction } from "@/app/admin/whatsapp/actions";
 import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input, Select, Textarea } from "@/components/ui/Input";
+import { PendingSubmitButton } from "@/components/ui/PendingSubmitButton";
 import type { PlatformWhatsAppSettings } from "@/types/platform-whatsapp.types";
+import { catalogPilotLabels, catalogPilotModels, type CatalogPilotModel } from "../../../supabase/functions/_shared/whatsapp-catalog-models";
 
 const feedbackMessages: Record<string, string> = {
   "invalid-settings": "Revisa los campos de WhatsApp.",
@@ -22,11 +24,15 @@ const toneLabels = {
 
 export function PlatformWhatsAppSettingsClient({
   feedback,
+  pilotFeedback,
+  pilotModel,
   saved,
   settings,
   whatsappConfigured,
 }: {
   feedback?: string;
+  pilotFeedback?: string;
+  pilotModel: CatalogPilotModel;
   saved?: boolean;
   settings: PlatformWhatsAppSettings;
   whatsappConfigured: boolean;
@@ -47,6 +53,25 @@ export function PlatformWhatsAppSettingsClient({
         </span>
         {saved ? <span className="inline-flex min-h-9 items-center rounded-full bg-[var(--color-success-soft)] px-3 text-xs font-black text-[var(--color-success-strong)]">Guardado</span> : null}
         {feedback ? <span className="inline-flex min-h-9 items-center rounded-full bg-[var(--color-danger-soft)] px-3 text-xs font-black text-[var(--color-danger-strong)]">{feedbackMessages[feedback] ?? feedback}</span> : null}
+      </Card>
+
+      <Card className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-lg font-black">Modelo de prueba</h2>
+          <Badge>Solo Pruebas</Badge>
+        </div>
+        <p className="text-sm leading-6 text-[var(--color-secondary-text)]">El cambio se aplica a la próxima consulta del número de prueba autorizado. Usa conversaciones ficticias para comparar los modelos.</p>
+        <form action={saveCatalogPilotModelAction} className="flex flex-wrap items-end gap-3">
+          <label className="min-w-0 flex-1 text-sm font-semibold sm:max-w-sm">
+            Modelo
+            <Select key={pilotModel} name="catalogPilotModel" defaultValue={pilotModel} className="mt-1">
+              {catalogPilotModels.map((model) => <option key={model} value={model}>{catalogPilotLabels[model]}</option>)}
+            </Select>
+          </label>
+          <PendingSubmitButton variant="secondary" pendingLabel="Guardando…">Aplicar modelo</PendingSubmitButton>
+        </form>
+        {pilotFeedback === "saved" ? <p role="status" className="text-sm text-[var(--color-success-strong)]">Selección guardada.</p> : null}
+        {pilotFeedback === "error" ? <p role="alert" className="text-sm text-[var(--color-danger-strong)]">No se pudo guardar el modelo.</p> : null}
       </Card>
 
       <form action={savePlatformWhatsAppSettingsAction} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">

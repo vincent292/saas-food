@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
@@ -6,10 +7,10 @@ import test from 'node:test';
 import ts from 'typescript';
 import { PGlite } from '@electric-sql/pglite';
 
-const require = createRequire(import.meta.url);
 const root = new URL('../', import.meta.url);
 const source = (path) => readFileSync(new URL(path, root), 'utf8');
 function load(path, mocks = {}, globals = {}, extra = '') {
+  const require = createRequire(new URL(path, root));
   const output = ts.transpileModule(source(path) + extra, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const exports = {};
   vm.runInNewContext(output, {
@@ -186,7 +187,7 @@ test('tenant-enabled webhook fails closed without a Meta signature', async () =>
   const f = webhookFixture({}, { WHATSAPP_CREDENTIALS_KEY: secret, META_APP_SECRET: 'app-secret' });
   const body = JSON.stringify({ entry: [] });
   assert.equal(await f.bot.hasValidMetaSignature(new Request('https://example.com'), body), false);
-  const hmac = require('node:crypto').createHmac('sha256', 'app-secret').update(body).digest('hex');
+  const hmac = createHmac('sha256', 'app-secret').update(body).digest('hex');
   assert.equal(await f.bot.hasValidMetaSignature(new Request('https://example.com', { headers: { 'x-hub-signature-256': `sha256=${hmac}` } }), body), true);
   const noSecret = webhookFixture({}, { WHATSAPP_CREDENTIALS_KEY: secret });
   assert.equal(await noSecret.bot.hasValidMetaSignature(new Request('https://example.com'), body), false);

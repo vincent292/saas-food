@@ -10,7 +10,17 @@ const promoWords = /\b(prom[o]+(?:cion(?:es)?|s)?|ofertas?|descuentos?)\b/g;
 const purchaseWords = /\b(agrega|agregame|anade|anademe|poneme|ordena|hacer (?:un )?pedido|(?:quiero|quisiera) (?:pedir|comprar|ordenar))\b/;
 const itemRequest = /\b(dame|deme|me das|me da|me mandas|mandame)\b|^(?:(?:quiero|quisiera|me gustaria)\s+)?(?:\d+|un|una|uno|dos|tres|cuatro)\s+\S/;
 const directAction = /\b(confirmar|confirmo|finalizar|cancela|cancelar|listo|pasar a pagar|enviar pedido|me llevo|anotame|me quedo con)\b/;
-const wantsItem = /^(?:hola[, ]+)?(?:quiero|quisiera|me gustaria)\s+(?!(?:ver|saber|consultar|preguntar|conocer|que me recomiendes)\b)/;
+const orderLead = /^(?:(?:quiero|kiero|qiero|quisiera|deseo|me gustaria)\s+(?!(?:ver|saber|consultar|preguntar|conocer|que me recomiendes)\b)|(?:dame|deme|mandame|agrega|agregame|anade|anademe|poneme|me das|me puedes dar)\s+)/;
+
+function withoutGreeting(text: string) {
+  return text.replace(/^(?:(?:hola|holaa+|buenas(?: noches| tardes)?|buenos dias|buen dia|ok(?:ey)?|okay|dale|porfa|xfa)[,!¿¡.\s]+)+/, "");
+}
+
+export function pilotOrderText(value: string) {
+  const text = withoutGreeting(normalize(value).replace(/^[¿¡]+/, "").trimStart());
+  if (orderLead.test(text)) return text.replace(orderLead, "").trim();
+  return /^(?:\d{1,2}|un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+\S/.test(text) ? text : null;
+}
 const personalWords = /\b(direccion|ubicacion|vivo|calle|avenida|referencia|celular|telefono|correo|ci|carnet|cedula|factura|nit|tarjeta|qr|pago|pague|comprobante|clave|token|contrasena|mi nombre|me llamo|soy de|cuenta bancaria|transferencia|deposito)\b/;
 const questionWords = /\b(que|cual|cuales|cuanto|cuanta|cuantos|cuantas|tienes?|tienen|hay|precio|precios|ver|muestra|mostrame|pueden)\b/;
 
@@ -23,7 +33,7 @@ export function pilotMessageText(value: string) {
   const normalized = normalize(text);
   const start = normalized.replace(/^[¿¡]+/, "").trimStart();
   if (!text || text.length > 240 || /[@/\n\r]|(?:\d[\s.()+-]*){5}/.test(text) || personalWords.test(normalized)) return null;
-  if (purchaseWords.test(normalized) || directAction.test(normalized) || wantsItem.test(start)) return null;
+  if (purchaseWords.test(normalized) || directAction.test(normalized) || pilotOrderText(start) !== null) return null;
   if (!menuWords.test(normalized) && itemRequest.test(start)) return null;
   return text;
 }
@@ -38,10 +48,10 @@ export function catalogQuestionText(value: string) {
 
 function fallbackQuestion(text: string): CatalogQuestion | null {
   const promotions = text.search(promoWords) >= 0;
-  const query = text
+  const query = withoutGreeting(text.replace(/^[¿¡]+/, "").trimStart())
     .replace(promoWords, " ")
     .replace(/\bpara llevar\b/g, " ")
-    .replace(/\b(mm+|eh+|hola|buenas|oye|che|y|o|que|cual|cuales|cuanto|cuanta|cuantos|cuantas|tiene|tienes|tienen|hay|ver|muestra|mostrame|quiero|quisiera|puedo|puedes|pueden|me|de|del|el|la|las|los|una|un|a|en|por|favor|porfa|precio|precios|menu|carta|catalogo|vigentes?|hoy)\b/g, " ")
+    .replace(/\b(mm+|eh+|hola|buenas|oye|che|y|o|que|cual|cuales|cuanto|cuanta|cuantos|cuantas|tiene|tienes|tienen|hay|ver|muestra|mostrame|quiero|quisiera|puedo|puedes|pueden|me|de|del|el|la|las|los|una|un|a|en|por|favor|porfa|precio|precios|menu|carta|catalogo|vigentes?|hoy|su|sus|tu|tus|esta|estas|actuales?|disponibles?|ofrecen|conocer|saber|sobre|solo|solamente)\b/g, " ")
     .replace(/[^a-z0-9 ]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
@@ -176,6 +186,9 @@ export async function interpretCatalogQuestion(
     const decision = JSON.parse(result) as { kind?: unknown; query?: unknown; promotions?: unknown; reply?: unknown };
     const normalizedQuestion = normalize(question);
     const mentionsPromotions = normalizedQuestion.search(promoWords) >= 0;
+    if (mentionsPromotions && fallback?.kind === "catalog" && !fallback.query && decision.promotions === true) {
+      return { ...fallback, source: "model" };
+    }
     if (decision.kind === "other") return menuWords.test(normalizedQuestion) || mentionsPromotions ? fallback : null;
     if (decision.kind === "chat") {
       if (options.catalogOnly || mentionsPromotions || menuWords.test(normalizedQuestion)) return fallback;

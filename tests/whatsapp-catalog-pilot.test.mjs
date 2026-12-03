@@ -4,7 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 import { PGlite } from "@electric-sql/pglite";
 import { catalogPilotKeyNames, catalogPilotLabels, catalogPilotModels } from "../supabase/functions/_shared/whatsapp-catalog-models.ts";
-import { catalogQuestionText, interpretCatalogQuestion, isCatalogPilotTester, pilotMessageText } from "../supabase/functions/_shared/whatsapp-catalog-pilot.ts";
+import { catalogQuestionText, interpretCatalogQuestion, isCatalogPilotTester, pilotMessageText, pilotOrderText } from "../supabase/functions/_shared/whatsapp-catalog-pilot.ts";
 
 const menuQuestion = "quiero ver el menú";
 const combinedQuestion = "mm y que pizzas tiene y que promoociones";
@@ -131,7 +131,7 @@ test("the webhook answers with the current restaurant's prices and explicit prom
   const dependencies = {
     Deno: { env: { get: (key) => ({ WHATSAPP_CATALOG_PILOT_RESTAURANT_ID: restaurantId, WHATSAPP_CATALOG_PILOT_TEST_PHONE: testerPhone, WHATSAPP_META_API_KEY: apiKey })[key] } },
     catalogPilotModels, catalogPilotKeyNames, catalogPilotLabels,
-    isCatalogPilotTester,
+    isPilotRestaurantSender: (id, phone) => isCatalogPilotTester({ restaurantId, testerPhone }, id, phone),
     catalogQuestionText,
     pilotMessageText,
     interpretCatalogQuestion,
@@ -194,6 +194,73 @@ test("the webhook answers with the current restaurant's prices and explicit prom
   assert.equal(await chat(db, { from_phone: testerPhone }, browsing, restaurantId, "Me quedo con esa"), false);
   assert.equal(await chat(db, { from_phone: testerPhone }, { ...browsing, state: "handoff" }, restaurantId, "Hola"), false);
   assert.equal(sent, 1);
+
+  dependencies.getOpenDraft = async () => ({ checkout_step: "variant" });
+  dependencies.interpretCatalogQuestion = async () => ({ kind: "catalog", query: "promocion", promotions: true, source: "model" });
+  dependencies.parseGlobalCatalogSearchInput = () => ({ query: "", wantsPromotions: true });
+  dependencies.sendWhatsAppTextMessage = async ({ body }) => {
+    assert.match(body, /Promo del día/);
+    assert.doesNotMatch(body, /Pizza margarita|Encontré estas opciones/);
+  };
+  const promos = Function(...Object.keys(dependencies), code + "\nreturn answerPilotMessage;")(...Object.values(dependencies));
+  assert.equal(await promos(db, { from_phone: testerPhone }, conversation, restaurantId, "hola buenas noches quiero ver su promocion"), true);
+});
+
+test("promotion-only requests discard a model query that would show regular products", async () => {
+  const text = "hola buenas noches quiero ver su promocion";
+  const expected = { kind: "catalog", query: "", promotions: true };
+  assert.deepEqual(await interpretCatalogQuestion(text, "luna"), { ...expected, source: "rules" });
+  assert.deepEqual(await interpretCatalogQuestion(text, "luna", "x", async () =>
+    modelReply({ kind: "menu", query: "promocion", promotions: true })),
+  { ...expected, source: "model" });
+});
+
+test("Pruebas suggests a typo correction with its original quantity and waits for selection", async () => {
+  const path = new URL("../supabase/functions/whatsapp-webhook/index.ts", import.meta.url);
+  const source = ts.createSourceFile(path.pathname, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
+  const names = [
+    "tryBeginProductFromText", "resolveProductFromText", "sendProductSearchCandidates",
+    "parseProductSearchInput", "parseGlobalCatalogSearchInput", "normalizeForMatch",
+    "productNameTypoDistance", "wordEditDistance", "scoreProductMatch", "scoreLocalCatalogMatch",
+    "baseCatalogProductScore", "scoreTextMatch", "scoreWithCatalogIntent", "scoreCatalogWithoutQuery",
+    "searchTokens", "singularizeSearchToken", "productSearchStopWords", "globalCatalogIntentTokens",
+    "globalCatalogCategoryTokens", "checkoutSignalTokens", "normalizeQuantity", "quantityWordValue",
+    "isPromotionProduct", "truncate", "formatMoney",
+  ];
+  const declarations = source.statements.filter((node) => ts.isFunctionDeclaration(node) && names.includes(node.name?.text));
+  assert.equal(declarations.length, names.length);
+  const code = ts.transpileModule(declarations.map((node) => node.getText(source)).join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  let listed;
+  let selected;
+  const dependencies = {
+    branchRestaurantId: () => restaurantId,
+    isPilotRestaurantSender: (id, phone) => id === restaurantId && phone === testerPhone,
+    pilotOrderText,
+    listCategories: async () => [],
+    listProducts: async () => [
+      { id: "coffee", name: "Café americano", price: 10 },
+      { id: "latte", name: "Café latte", price: 15 },
+      { id: "burger", name: "Hamburguesa clásica", price: 28 },
+    ],
+    ensureOpenDraft: async () => {},
+    updateConversationState: async () => {},
+    beginProductConfiguration: async (...args) => { selected = args.slice(-2); },
+    sendWhatsAppListMessage: async (message) => { listed = message; },
+  };
+  const route = Function(...Object.keys(dependencies), code + "\nreturn tryBeginProductFromText;")(...Object.values(dependencies));
+  const context = [{}, { from_phone: testerPhone }, { id: "draft" }, {}, { id: restaurantId, name: "Pruebas" }];
+  const typo = "ok quiero un cafe asmriucano";
+  assert.equal(pilotMessageText(typo), null);
+  assert.equal(await route(...context, typo), true);
+  assert.match(listed.body, /¿Te referías a Café americano/);
+  assert.deepEqual(listed.rows.map(({ id }) => id), ["PRODUCT_QTY:1:coffee"]);
+  assert.equal(selected, undefined);
+  assert.equal(await route(...context, "okey kiero dos cafés amercianos"), true);
+  assert.deepEqual(listed.rows.map(({ id }) => id), ["PRODUCT_QTY:2:coffee"]);
+  assert.equal(selected, undefined);
+  assert.equal(await route(...context, "quiero un café americano"), true);
+  assert.deepEqual(selected, ["coffee", 1]);
+  assert.equal(await route(...context, "quiero un sushi inexistentex"), false);
 });
 
 test("the database accepts only the three pilot models and pause, and only Superadmin can switch", async () => {

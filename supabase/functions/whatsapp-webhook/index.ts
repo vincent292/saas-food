@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 // @ts-ignore -- Deno requires the .ts extension for local Edge Function imports.
 import { decryptWhatsAppToken } from '../_shared/whatsapp-credentials.ts';
 // @ts-ignore -- Deno requires the .ts extension for local Edge Function imports.
-import { catalogQuestionText, interpretCatalogQuestion, isCatalogPilotTester, pilotMessageText, type PilotTurn } from "../_shared/whatsapp-catalog-pilot.ts";
+import { catalogQuestionText, interpretCatalogQuestion, isCatalogPilotTester, pilotMessageText, pilotOrderText, type PilotTurn } from "../_shared/whatsapp-catalog-pilot.ts";
 // @ts-ignore -- Deno requires the .ts extension for local Edge Function imports.
 import { catalogPilotKeyNames, catalogPilotLabels, catalogPilotModels } from "../_shared/whatsapp-catalog-models.ts";
 
@@ -1493,6 +1493,13 @@ async function listProducts(
   return ((data ?? []) as ProductSummaryRow[]).filter((product) => isProductCurrentlyOrderable(product));
 }
 
+function isPilotRestaurantSender(restaurantId: string | null, sender: string) {
+  return isCatalogPilotTester({
+    restaurantId: Deno.env.get("WHATSAPP_CATALOG_PILOT_RESTAURANT_ID") ?? Deno.env.get("WHATSAPP_LUNA_RESTAURANT_ID"),
+    testerPhone: Deno.env.get("WHATSAPP_CATALOG_PILOT_TEST_PHONE") ?? Deno.env.get("WHATSAPP_LUNA_TEST_PHONE"),
+  }, restaurantId, sender);
+}
+
 async function recentPilotTurns(
   supabase: ReturnType<typeof createSupabaseAdminClient>,
   row: WhatsAppMessageRow,
@@ -1534,10 +1541,7 @@ async function answerPilotMessage(
   restaurantId: string,
   input: string,
 ) {
-  if (!isCatalogPilotTester({
-    restaurantId: Deno.env.get("WHATSAPP_CATALOG_PILOT_RESTAURANT_ID") ?? Deno.env.get("WHATSAPP_LUNA_RESTAURANT_ID"),
-    testerPhone: Deno.env.get("WHATSAPP_CATALOG_PILOT_TEST_PHONE") ?? Deno.env.get("WHATSAPP_LUNA_TEST_PHONE"),
-  }, restaurantId, row.from_phone)) return false;
+  if (!isPilotRestaurantSender(restaurantId, row.from_phone)) return false;
   if (!["idle", "browsing_menu", "drafting_order"].includes(conversation.state)) return false;
   const catalogOnly = conversation.state === "drafting_order";
   const question = catalogOnly ? catalogQuestionText(input) : pilotMessageText(input);
@@ -1579,13 +1583,15 @@ async function answerPilotMessage(
     if (!products.length) sections.push("Por ahora no veo productos disponibles en la carta.");
   } else if (intent.query) {
     const search = parseGlobalCatalogSearchInput(intent.query);
-    const matches = products.map((product) => ({
-      product,
-      score: scoreLocalCatalogMatch(search, product, categoryNames.get(product.category_id ?? "") ?? null),
-    })).filter(({ score }) => score >= 55).sort((a, b) => b.score - a.score).map(({ product }) => product);
-    sections.push(matches.length
-      ? `Encontré estas opciones:\n${productLines(matches)}`
-      : `Por ahora no encontré opciones para «${intent.query}» en la carta.`);
+    if (search.query) {
+      const matches = products.map((product) => ({
+        product,
+        score: scoreLocalCatalogMatch(search, product, categoryNames.get(product.category_id ?? "") ?? null),
+      })).filter(({ score }) => score >= 55).sort((a, b) => b.score - a.score).map(({ product }) => product);
+      sections.push(matches.length
+        ? `Encontré estas opciones:\n${productLines(matches)}`
+        : `Por ahora no encontré opciones para «${intent.query}» en la carta.`);
+    }
   }
   if (intent.promotions) {
     const promotions = products.filter((product) => product.product_kind === "promotion");
@@ -1770,7 +1776,8 @@ async function tryBeginProductFromText(
   restaurant: RestaurantRow,
   text: string,
 ) {
-  const match = await resolveProductFromText(supabase, restaurant.id, text);
+  const orderText = isPilotRestaurantSender(branchRestaurantId(), row.from_phone) ? pilotOrderText(text) : null;
+  const match = await resolveProductFromText(supabase, restaurant.id, orderText ?? text, orderText !== null);
   if (!match.product && match.candidates.length === 0) {
     return false;
   }
@@ -1791,6 +1798,7 @@ async function resolveProductFromText(
   supabase: ReturnType<typeof createSupabaseAdminClient>,
   restaurantId: string,
   text: string,
+  allowTypoMatch = false,
 ): Promise<ProductTextMatch> {
   const request = parseGlobalCatalogSearchInput(text);
   if (!request.query && !request.wantsPromotions && !request.wantsCheap) {
@@ -1799,8 +1807,8 @@ async function resolveProductFromText(
 
   const [products, categories] = await Promise.all([listProducts(supabase, restaurantId, "all"), listCategories(supabase, restaurantId)]);
   const categoryById = new Map(categories.map((category) => [category.id, category.name]));
-  const scored = products
-    .filter((product) => !request.wantsPromotions || isPromotionProduct(product))
+  const eligible = products.filter((product) => !request.wantsPromotions || isPromotionProduct(product));
+  const scored = eligible
     .map((product) => ({
       product,
       score: scoreLocalCatalogMatch(request, product, product.category_id ? categoryById.get(product.category_id) ?? null : null),
@@ -1813,11 +1821,27 @@ async function resolveProductFromText(
       return right.score - left.score || Number(left.product.price) - Number(right.product.price);
     });
 
-  if (scored.length === 0) {
+  const [best, second] = scored;
+  if (allowTypoMatch && request.query && !request.wantsCheap && (!best || scoreProductMatch(request.query, best.product) < 72)) {
+    const queryTokens = searchTokens(request.query);
+    const corrections = eligible
+      .map((product) => ({ product, distance: productNameTypoDistance(queryTokens, searchTokens(product.name)) }))
+      .filter(({ distance }) => Number.isFinite(distance))
+      .sort((a, b) => a.distance - b.distance);
+    if (corrections.length) {
+      const candidates = corrections.filter(({ distance }) => distance <= corrections[0].distance + 1)
+        .slice(0, 5).map(({ product }) => product);
+      return { product: null, quantity: request.quantity, candidates };
+    }
+    // A partial match on a word like "café" cannot decide which drink to add.
+    if (queryTokens.length > 1) {
+      return { product: null, quantity: request.quantity, candidates: scored.slice(0, 5).map(({ product }) => product) };
+    }
+  }
+  if (!best) {
     return { product: null, quantity: request.quantity, candidates: [] };
   }
 
-  const [best, second] = scored;
   const exactEnough = !request.wantsCheap && (best.score >= 96 || !second || best.score - second.score >= 12);
   if (exactEnough) {
     return { product: best.product, quantity: request.quantity, candidates: [] };
@@ -1838,7 +1862,9 @@ async function sendProductSearchCandidates(
 ) {
   await sendWhatsAppListMessage({
     to,
-    body: `Encontre varias opciones en ${restaurant.name}. Elige cual quieres${quantity ? ` x${quantity}` : ""}.`,
+    body: products.length === 1
+      ? `¿Te referías a ${products[0].name}${quantity && quantity > 1 ? ` (x${quantity})` : ""}? Toca «Elegir producto» para confirmarlo.`
+      : `Encontré varias opciones en ${restaurant.name}. Elige cuál quieres${quantity ? ` x${quantity}` : ""}.`,
     buttonText: "Elegir producto",
     sectionTitle: "Coincidencias",
     rows: products.map((product) => ({
@@ -5289,6 +5315,46 @@ function parseGlobalCatalogSearchInput(text: string): GlobalCatalogSearchRequest
   };
 }
 
+function productNameTypoDistance(query: string[], name: string[]) {
+  if (!query.length || query.length > 6 || name.length < query.length) return Infinity;
+  let closest = Infinity;
+  for (let offset = 0; offset + query.length <= name.length; offset++) {
+    const distances = query.map((token, index) => {
+      const word = name[offset + index];
+      if (token === word) return 0;
+      const shortest = Math.min(token.length, word.length);
+      const limit = shortest >= 8 && query.length > 1 ? 3 : shortest >= 7 ? 2 : shortest >= 4 ? 1 : 0;
+      if (!limit || Math.max(token.length, word.length) > 32 || Math.abs(token.length - word.length) > limit) return Infinity;
+      const distance = wordEditDistance(token, word);
+      return distance <= limit ? distance : Infinity;
+    });
+    const anchors = distances.filter((distance) => distance === 0).length;
+    if (anchors >= query.length - 1) {
+      const changes = distances.reduce((sum, distance) => sum + distance, 0);
+      if (changes > 0) closest = Math.min(closest, changes);
+    }
+  }
+  return closest;
+}
+
+function wordEditDistance(left: string, right: string) {
+  let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+  let beforePrevious = previous;
+  for (let i = 1; i <= left.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= right.length; j++) {
+      const change = left[i - 1] === right[j - 1] ? 0 : 1;
+      row[j] = Math.min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + change);
+      if (i > 1 && j > 1 && left[i - 1] === right[j - 2] && left[i - 2] === right[j - 1]) {
+        row[j] = Math.min(row[j], beforePrevious[j - 2] + 1);
+      }
+    }
+    beforePrevious = previous;
+    previous = row;
+  }
+  return previous[right.length];
+}
+
 function scoreProductMatch(query: string, product: ProductSummaryRow) {
   const normalizedQuery = normalizeForMatch(query);
   const normalizedName = normalizeForMatch(product.name);
@@ -5669,6 +5735,7 @@ function searchTokens(value: string) {
 }
 
 function singularizeSearchToken(token: string) {
+  if (token === "cafes") return "cafe";
   if (token.length > 4 && token.endsWith("es")) {
     return token.slice(0, -2);
   }

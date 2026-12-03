@@ -114,6 +114,9 @@ type ProductSummaryRow = {
   available_end_time: string | null;
 };
 
+type WhatsAppListRow = { id: string; title: string; description: string };
+type WhatsAppListSection = { title: string; rows: WhatsAppListRow[] };
+
 type CategoryRow = {
   id: string;
   name: string;
@@ -1506,10 +1509,10 @@ async function recentPilotTurns(
   conversation: WhatsAppConversationRow,
 ): Promise<PilotTurn[]> {
   const { data, error } = await supabase.from("whatsapp_messages")
-    .select("message_text,direction:payload->>direction,source:payload->>source")
+    .select("message_type,message_text,direction:payload->>direction,source:payload->>source,list_sections:payload->outbound_payload->interactive->action->sections")
     .eq("conversation_id", conversation.id)
     .eq("from_phone", row.from_phone)
-    .eq("message_type", "text")
+    .in("message_type", ["text", "interactive"])
     .neq("message_id", row.message_id)
     .lte("received_at", row.received_at)
     .gte("received_at", new Date(Date.now() - 20 * 60_000).toISOString())
@@ -1523,9 +1526,14 @@ async function recentPilotTurns(
     if (!message) continue;
     if (turn.direction === "outbound") {
       if (turn.source !== "pilot_reply") continue;
-      const text = message.split("\n\nModo prueba ·")[0].slice(0, 360).trim();
+      const options = recordArray(turn.list_sections)
+        .flatMap((section) => recordArray(section.rows))
+        .map((option) => stringValue(option.title))
+        .filter((title) => title !== null);
+      const body = message.split("\n\nModo prueba ·")[0];
+      const text = (options.length ? `${body} Opciones: ${options.join(", ")}.` : body).slice(0, 360).trim();
       if (text) turns.push({ role: "assistant", text });
-    } else if (turn.direction === "inbound") {
+    } else if (turn.direction === "inbound" && turn.message_type === "text") {
       const text = pilotMessageText(message);
       if (text && !whatsAppSafetyBlockReason(normalizeForMatch(text), "browsing_menu")) turns.push({ role: "user", text });
     }
@@ -1572,38 +1580,54 @@ async function answerPilotMessage(
     listCategories(supabase, restaurantId),
   ]);
   const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
-  const productLines = (items: ProductSummaryRow[]) => items.slice(0, 5)
-    .map((product) => `• ${product.name} — Bs ${formatMoney(product.price)}`).join("\n");
-  const sections: string[] = [];
+  const notes: string[] = [];
+  const sections: WhatsAppListSection[] = [];
+  const catalog = intent.promotions ? products.filter((product) => product.product_kind !== "promotion") : products;
+  const addSection = (title: string, items: ProductSummaryRow[]) => {
+    if (items.length) sections.push({ title, rows: items.slice(0, 10).map((product) => productListRow(product)) });
+  };
   if (intent.kind === "menu") {
-    const names = categories.filter((category) => products.some((product) => product.category_id === category.id))
-      .slice(0, 8).map((category) => category.name);
-    if (names.length) sections.push(`En la carta tenemos ${names.join(", ")}.`);
-    if (products.length) sections.push(`Estas son algunas opciones:\n${productLines(products)}`);
-    if (!products.length) sections.push("Por ahora no veo productos disponibles en la carta.");
+    if (catalog.length) addSection("Menú", catalog);
+    else if (!intent.promotions) notes.push("Por ahora no veo productos disponibles en la carta.");
   } else if (intent.query) {
     const search = parseGlobalCatalogSearchInput(intent.query);
     if (search.query) {
-      const matches = products.map((product) => ({
+      const ranked = catalog.map((product) => ({
         product,
         score: scoreLocalCatalogMatch(search, product, categoryNames.get(product.category_id ?? "") ?? null),
-      })).filter(({ score }) => score >= 55).sort((a, b) => b.score - a.score).map(({ product }) => product);
-      sections.push(matches.length
-        ? `Encontré estas opciones:\n${productLines(matches)}`
-        : `Por ahora no encontré opciones para «${intent.query}» en la carta.`);
+      })).filter(({ score }) => score >= 55).sort((a, b) => b.score - a.score);
+      const matches = ranked[0]?.score >= 72 ? ranked.map(({ product }) => product)
+        : findProductTypoCandidates(search.query, catalog, categoryNames);
+      addSection("Opciones de la carta", matches.length ? matches : ranked.map(({ product }) => product));
+      if (!sections.length) notes.push("No encontré esa opción en la carta.");
     }
   }
   if (intent.promotions) {
     const promotions = products.filter((product) => product.product_kind === "promotion");
-    sections.push(promotions.length
-      ? `Promociones vigentes:\n${productLines(promotions)}`
-      : "Por ahora no hay promociones activas en la carta.");
+    if (promotions.length) addSection("Promociones vigentes", promotions);
+    else notes.push("Por ahora no hay promociones activas en la carta.");
   }
-  if (!sections.length) return false;
+  if (!sections.length && !notes.length) return false;
 
   const source = intent.source === "model" ? modelLabel : `Reglas de respaldo · ${modelLabel} ${apiKey ? "sin respuesta utilizable" : "sin clave"}`;
-  sections.push(`Modo prueba · ${source}`);
-  await sendWhatsAppTextMessage({ to: row.from_phone, body: sections.join("\n\n"), source: "pilot_reply" });
+  const marker = `Modo prueba · ${source}`;
+  if (sections.length) {
+    const buttonText = sections.length === 1 && sections[0].title === "Promociones vigentes" ? "Ver promociones" : "Ver opciones";
+    notes.push(`Toca «${buttonText}» y elige lo que te gustaría pedir.`);
+    await sendWhatsAppListMessage({
+      to: row.from_phone,
+      body: [...notes, marker].join("\n\n"),
+      buttonText,
+      sections: sections.length > 1 ? sections.map((section) => ({ ...section, rows: section.rows.slice(0, 5) })) : sections,
+      source: "pilot_reply",
+    });
+  } else {
+    await sendWhatsAppInteractiveButtons({
+      to: row.from_phone,
+      body: [...notes, marker].join("\n\n"),
+      buttons: [{ id: "ACTION_MENU", title: "Ver menú" }],
+    });
+  }
   if (conversation.state !== "drafting_order") {
     await updateConversationState(supabase, conversation.id, "browsing_menu", "catalog_question", row.message_id);
   }
@@ -1824,15 +1848,8 @@ async function resolveProductFromText(
   const [best, second] = scored;
   if (allowTypoMatch && request.query && !request.wantsCheap && (!best || scoreProductMatch(request.query, best.product) < 72)) {
     const queryTokens = searchTokens(request.query);
-    const corrections = eligible
-      .map((product) => ({ product, distance: productNameTypoDistance(queryTokens, searchTokens(product.name)) }))
-      .filter(({ distance }) => Number.isFinite(distance))
-      .sort((a, b) => a.distance - b.distance);
-    if (corrections.length) {
-      const candidates = corrections.filter(({ distance }) => distance <= corrections[0].distance + 1)
-        .slice(0, 5).map(({ product }) => product);
-      return { product: null, quantity: request.quantity, candidates };
-    }
+    const candidates = findProductTypoCandidates(request.query, eligible, categoryById);
+    if (candidates.length) return { product: null, quantity: request.quantity, candidates };
     // A partial match on a word like "café" cannot decide which drink to add.
     if (queryTokens.length > 1) {
       return { product: null, quantity: request.quantity, candidates: scored.slice(0, 5).map(({ product }) => product) };
@@ -1854,24 +1871,37 @@ async function resolveProductFromText(
   };
 }
 
+function productListRow(product: ProductSummaryRow, quantity: number | null = null): WhatsAppListRow {
+  return {
+    id: quantity ? `PRODUCT_QTY:${quantity}:${product.id}` : `PRODUCT:${product.id}`,
+    title: product.name,
+    description: `Bs ${formatMoney(product.price)}${product.description ? ` - ${product.description}` : ""}`,
+  };
+}
+
 async function sendProductSearchCandidates(
   to: string,
   restaurant: RestaurantRow,
   products: ProductSummaryRow[],
   quantity: number | null,
 ) {
+  const rows = products.map((product) => productListRow(product, quantity));
+  if (rows.length === 1) {
+    const [option] = rows;
+    const count = quantity && quantity > 1 ? ` (x${quantity})` : "";
+    await sendWhatsAppInteractiveButtons({
+      to,
+      body: `¿Te referías a ${option.title}${count}? Cada unidad cuesta Bs ${formatMoney(products[0].price)}.`,
+      buttons: [{ id: option.id, title: "Sí, elegir" }],
+    });
+    return;
+  }
   await sendWhatsAppListMessage({
     to,
-    body: products.length === 1
-      ? `¿Te referías a ${products[0].name}${quantity && quantity > 1 ? ` (x${quantity})` : ""}? Toca «Elegir producto» para confirmarlo.`
-      : `Encontré varias opciones en ${restaurant.name}. Elige cuál quieres${quantity ? ` x${quantity}` : ""}.`,
+    body: `Encontré varias opciones en ${restaurant.name}. Elige cuál quieres${quantity ? ` x${quantity}` : ""}.`,
     buttonText: "Elegir producto",
     sectionTitle: "Coincidencias",
-    rows: products.map((product) => ({
-      id: quantity ? `PRODUCT_QTY:${quantity}:${product.id}` : `PRODUCT:${product.id}`,
-      title: truncate(product.name, 24),
-      description: truncate(`Bs ${formatMoney(product.price)}${product.description ? ` - ${product.description}` : ""}`, 72),
-    })),
+    rows,
   });
 }
 
@@ -5315,6 +5345,26 @@ function parseGlobalCatalogSearchInput(text: string): GlobalCatalogSearchRequest
   };
 }
 
+function findProductTypoCandidates(
+  query: string,
+  products: ProductSummaryRow[],
+  categoryNames: Map<string, string>,
+) {
+  const tokens = searchTokens(query);
+  const matches = products.map((product) => {
+    const name = searchTokens(product.name);
+    const category = product.category_id ? searchTokens(categoryNames.get(product.category_id) ?? "") : [];
+    const distance = Math.min(
+      productNameTypoDistance(tokens, name),
+      productNameTypoDistance(tokens, [...category, ...name]),
+      productNameTypoDistance(tokens, category),
+    );
+    return { product, distance };
+  }).filter(({ distance }) => Number.isFinite(distance)).sort((a, b) => a.distance - b.distance);
+  return matches.filter(({ distance }) => distance <= matches[0].distance + 1)
+    .slice(0, 5).map(({ product }) => product);
+}
+
 function productNameTypoDistance(query: string[], name: string[]) {
   if (!query.length || query.length > 6 || name.length < query.length) return Infinity;
   let closest = Infinity;
@@ -5323,15 +5373,15 @@ function productNameTypoDistance(query: string[], name: string[]) {
       const word = name[offset + index];
       if (token === word) return 0;
       const shortest = Math.min(token.length, word.length);
-      const limit = shortest >= 8 && query.length > 1 ? 3 : shortest >= 7 ? 2 : shortest >= 4 ? 1 : 0;
+      const limit = shortest >= 8 && query.length > 1 ? 3 : shortest >= 7 || (shortest >= 4 && query.length > 1) ? 2 : shortest >= 4 ? 1 : 0;
       if (!limit || Math.max(token.length, word.length) > 32 || Math.abs(token.length - word.length) > limit) return Infinity;
       const distance = wordEditDistance(token, word);
       return distance <= limit ? distance : Infinity;
     });
     const anchors = distances.filter((distance) => distance === 0).length;
-    if (anchors >= query.length - 1) {
-      const changes = distances.reduce((sum, distance) => sum + distance, 0);
-      if (changes > 0) closest = Math.min(closest, changes);
+    const changes = distances.reduce((sum, distance) => sum + distance, 0);
+    if (changes > 0 && (anchors >= query.length - 1 || changes <= 3)) {
+      closest = Math.min(closest, changes);
     }
   }
   return closest;
@@ -6486,19 +6536,15 @@ async function sendWhatsAppInteractiveButtons({
   });
 }
 
-async function sendWhatsAppListMessage({
-  to,
-  body,
-  buttonText,
-  sectionTitle,
-  rows,
-}: {
+async function sendWhatsAppListMessage(options: {
   to: string;
   body: string;
   buttonText: string;
-  sectionTitle: string;
-  rows: Array<{ id: string; title: string; description: string }>;
-}) {
+  source?: "pilot_reply";
+} & ({ sectionTitle: string; rows: WhatsAppListRow[] } | { sections: WhatsAppListSection[] })) {
+  const { to, body, buttonText, source } = options;
+  const sections = "sections" in options ? options.sections : [{ title: options.sectionTitle, rows: options.rows }];
+  let remaining = 10;
   return sendMetaWhatsAppMessage({
     messaging_product: "whatsapp",
     to,
@@ -6510,22 +6556,24 @@ async function sendWhatsAppListMessage({
       },
       action: {
         button: truncate(buttonText, 20),
-        sections: [
-          {
-            title: truncate(sectionTitle, 24),
-            rows: rows.slice(0, 10).map((row) => ({
+        sections: sections.flatMap((section) => {
+          const rows = section.rows.slice(0, remaining);
+          remaining -= rows.length;
+          return rows.length ? [{
+            title: truncate(section.title, 24),
+            rows: rows.map((row) => ({
               id: truncate(row.id, 200),
               title: truncate(row.title, 24),
               description: truncate(row.description, 72),
             })),
-          },
-        ],
+          }] : [];
+        }),
       },
     },
-  });
+  }, source);
 }
 
-async function sendMetaWhatsAppMessage(body: JsonObject) {
+async function sendMetaWhatsAppMessage(body: JsonObject, source = "bot") {
   const { token, phoneNumberId } = currentSender();
 
   const response = await fetch(`https://graph.facebook.com/${GRAPH_API_VERSION}/${phoneNumberId}/messages`, {
@@ -6549,7 +6597,7 @@ async function sendMetaWhatsAppMessage(body: JsonObject) {
     phoneNumberId,
     messageType: stringValue(body.type) ?? "unknown",
     messageText: extractOutboundMessageText(body),
-    source: "bot",
+    source,
     outboundPayload: body,
     result,
   });

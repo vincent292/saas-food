@@ -139,20 +139,23 @@ test("the webhook answers with the current restaurant's prices and explicit prom
     listProducts: async (_db, id) => {
       assert.equal(id, restaurantId);
       return [
-        { name: "Pizza margarita", price: 45, product_kind: "standard", is_featured: true },
-        { name: "Promo del día", price: 50, product_kind: "promotion" },
+        { id: "pizza", name: "Pizza margarita", price: 45, product_kind: "standard", is_featured: true },
+        { id: "offer", name: "Promo del día", price: 50, product_kind: "promotion" },
       ];
     },
     listCategories: async () => [],
     formatMoney: String,
     parseGlobalCatalogSearchInput: (query) => ({ query }),
     scoreLocalCatalogMatch: (search, product) => search.query === "pizzas" && product.name.startsWith("Pizza") ? 100 : 0,
-    sendWhatsAppTextMessage: async (message) => {
+    productListRow: (product) => ({ id: `PRODUCT:${product.id}`, title: product.name, description: `Bs ${product.price}` }),
+    sendWhatsAppListMessage: async (message) => {
       assert.equal(message.to, testerPhone);
       assert.ok(message.body.includes("Reglas de respaldo · " + catalogPilotLabels[selectedModel] + " sin clave"));
-      assert.match(message.body, /Pizza margarita — Bs 45/);
-      assert.match(message.body.split("Promociones vigentes:")[1], /Promo del día — Bs 50/);
-      assert.doesNotMatch(message.body.split("Promociones vigentes:")[1], /Pizza margarita/);
+      assert.equal(message.buttonText, "Ver opciones");
+      assert.deepEqual(message.sections, [
+        { title: "Opciones de la carta", rows: [{ id: "PRODUCT:pizza", title: "Pizza margarita", description: "Bs 45" }] },
+        { title: "Promociones vigentes", rows: [{ id: "PRODUCT:offer", title: "Promo del día", description: "Bs 50" }] },
+      ]);
     },
     updateConversationState: () => assert.fail("looking at the menu should preserve an active draft"),
   };
@@ -198,9 +201,11 @@ test("the webhook answers with the current restaurant's prices and explicit prom
   dependencies.getOpenDraft = async () => ({ checkout_step: "variant" });
   dependencies.interpretCatalogQuestion = async () => ({ kind: "catalog", query: "promocion", promotions: true, source: "model" });
   dependencies.parseGlobalCatalogSearchInput = () => ({ query: "", wantsPromotions: true });
-  dependencies.sendWhatsAppTextMessage = async ({ body }) => {
-    assert.match(body, /Promo del día/);
-    assert.doesNotMatch(body, /Pizza margarita|Encontré estas opciones/);
+  dependencies.sendWhatsAppListMessage = async ({ buttonText, sections }) => {
+    assert.equal(buttonText, "Ver promociones");
+    assert.deepEqual(sections, [
+      { title: "Promociones vigentes", rows: [{ id: "PRODUCT:offer", title: "Promo del día", description: "Bs 50" }] },
+    ]);
   };
   const promos = Function(...Object.keys(dependencies), code + "\nreturn answerPilotMessage;")(...Object.values(dependencies));
   assert.equal(await promos(db, { from_phone: testerPhone }, conversation, restaurantId, "hola buenas noches quiero ver su promocion"), true);
@@ -219,8 +224,8 @@ test("Pruebas suggests a typo correction with its original quantity and waits fo
   const path = new URL("../supabase/functions/whatsapp-webhook/index.ts", import.meta.url);
   const source = ts.createSourceFile(path.pathname, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
   const names = [
-    "tryBeginProductFromText", "resolveProductFromText", "sendProductSearchCandidates",
-    "parseProductSearchInput", "parseGlobalCatalogSearchInput", "normalizeForMatch",
+    "tryBeginProductFromText", "resolveProductFromText", "sendProductSearchCandidates", "productListRow",
+    "findProductTypoCandidates", "parseProductSearchInput", "parseGlobalCatalogSearchInput", "normalizeForMatch",
     "productNameTypoDistance", "wordEditDistance", "scoreProductMatch", "scoreLocalCatalogMatch",
     "baseCatalogProductScore", "scoreTextMatch", "scoreWithCatalogIntent", "scoreCatalogWithoutQuery",
     "searchTokens", "singularizeSearchToken", "productSearchStopWords", "globalCatalogIntentTokens",
@@ -236,8 +241,10 @@ test("Pruebas suggests a typo correction with its original quantity and waits fo
     branchRestaurantId: () => restaurantId,
     isPilotRestaurantSender: (id, phone) => id === restaurantId && phone === testerPhone,
     pilotOrderText,
-    listCategories: async () => [],
+    listCategories: async () => [{ id: "pizzas", name: "Pizzas" }],
     listProducts: async () => [
+      { id: "ham-cheese", name: "Jamón y queso", category_id: "pizzas", price: 60 },
+      { id: "ham-corn", name: "Jamón y choclitos", category_id: "pizzas", price: 60 },
       { id: "coffee", name: "Café americano", price: 10 },
       { id: "latte", name: "Café latte", price: 15 },
       { id: "burger", name: "Hamburguesa clásica", price: 28 },
@@ -245,6 +252,7 @@ test("Pruebas suggests a typo correction with its original quantity and waits fo
     ensureOpenDraft: async () => {},
     updateConversationState: async () => {},
     beginProductConfiguration: async (...args) => { selected = args.slice(-2); },
+    sendWhatsAppInteractiveButtons: async (message) => { listed = message; },
     sendWhatsAppListMessage: async (message) => { listed = message; },
   };
   const route = Function(...Object.keys(dependencies), code + "\nreturn tryBeginProductFromText;")(...Object.values(dependencies));
@@ -253,14 +261,42 @@ test("Pruebas suggests a typo correction with its original quantity and waits fo
   assert.equal(pilotMessageText(typo), null);
   assert.equal(await route(...context, typo), true);
   assert.match(listed.body, /¿Te referías a Café americano/);
-  assert.deepEqual(listed.rows.map(({ id }) => id), ["PRODUCT_QTY:1:coffee"]);
+  assert.deepEqual(listed.buttons.map(({ id }) => id), ["PRODUCT_QTY:1:coffee"]);
   assert.equal(selected, undefined);
   assert.equal(await route(...context, "okey kiero dos cafés amercianos"), true);
-  assert.deepEqual(listed.rows.map(({ id }) => id), ["PRODUCT_QTY:2:coffee"]);
+  assert.deepEqual(listed.buttons.map(({ id }) => id), ["PRODUCT_QTY:2:coffee"]);
   assert.equal(selected, undefined);
+  for (const text of ["quiero una jamon y qaso", "kiero una jmaon y qaso", "kiero una pizza de jmaon y qeso"]) {
+    assert.equal(await route(...context, text), true);
+    assert.deepEqual(listed.buttons.map(({ id }) => id), ["PRODUCT_QTY:1:ham-cheese"]);
+    assert.equal(selected, undefined);
+  }
   assert.equal(await route(...context, "quiero un café americano"), true);
   assert.deepEqual(selected, ["coffee", 1]);
   assert.equal(await route(...context, "quiero un sushi inexistentex"), false);
+});
+
+test("Meta receives actionable rows under their own headings and the webhook reads the product selection", async () => {
+  const code = readFileSync(new URL("../supabase/functions/whatsapp-webhook/index.ts", import.meta.url), "utf8");
+  const source = ts.createSourceFile("webhook.ts", code, ts.ScriptTarget.Latest, true);
+  const names = ["sendWhatsAppListMessage", "extractCommand", "objectValue", "stringValue", "truncate", "productListRow", "formatMoney"];
+  const declarations = source.statements.filter((node) => ts.isFunctionDeclaration(node) && names.includes(node.name?.text));
+  const js = ts.transpileModule(declarations.map((node) => node.getText(source)).join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  let outbound;
+  const { sendWhatsAppListMessage, extractCommand, productListRow } = Function("sendMetaWhatsAppMessage",
+    js + "\nreturn { sendWhatsAppListMessage, extractCommand, productListRow };")((body, source) => { outbound = { body, source }; });
+  const product = productListRow({ id: "pizza", name: "Jamón y queso", price: 60 });
+  const offer = productListRow({ id: "promo", name: "Promo de pizza", price: 50 });
+  await sendWhatsAppListMessage({
+    to: testerPhone, body: "Toca para elegir", buttonText: "Ver opciones", source: "pilot_reply",
+    sections: [{ title: "Pizzas", rows: [product] }, { title: "Promociones", rows: [offer] }],
+  });
+  assert.equal(outbound.source, "pilot_reply");
+  assert.equal(outbound.body.interactive.type, "list");
+  assert.deepEqual(outbound.body.interactive.action.sections.map((section) => section.rows.map(({ id }) => id)),
+    [["PRODUCT:pizza"], ["PRODUCT:promo"]]);
+  assert.deepEqual(extractCommand({ message_type: "interactive", payload: { message: { interactive: { list_reply: offer } } } }),
+    { kind: "PRODUCT:promo", value: "PRODUCT:promo", text: "Promo de pizza" });
 });
 
 test("the database accepts only the three pilot models and pause, and only Superadmin can switch", async () => {

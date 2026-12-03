@@ -4,7 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 import { PGlite } from "@electric-sql/pglite";
 import { catalogPilotKeyNames, catalogPilotLabels, catalogPilotModels } from "../supabase/functions/_shared/whatsapp-catalog-models.ts";
-import { catalogQuestionText, interpretCatalogQuestion, isCatalogPilotTester } from "../supabase/functions/_shared/whatsapp-catalog-pilot.ts";
+import { catalogQuestionText, interpretCatalogQuestion, isCatalogPilotTester, pilotMessageText } from "../supabase/functions/_shared/whatsapp-catalog-pilot.ts";
 
 const menuQuestion = "quiero ver el menú";
 const combinedQuestion = "mm y que pizzas tiene y que promoociones";
@@ -41,10 +41,10 @@ test("purchase commands and checkout data never reach the classifier", async () 
 });
 
 function modelReply(value) {
-  return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(value) }] }] });
+  return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify({ query: "", promotions: false, reply: "", ...value }) }] }] });
 }
 
-test("uses Luna with structured output and only the current catalog question", async () => {
+test("uses Luna with structured output and only the current question when there is no history", async () => {
   const result = await interpretCatalogQuestion("¿y la de pollo?", "luna", "test-secret", async (url, init) => {
     assert.equal(url, "https://api.openai.com/v1/responses");
     const body = JSON.parse(init.body);
@@ -84,6 +84,30 @@ test("uses the selected Meta or Gemini endpoint and validates structured catalog
   assert.deepEqual(gemini, { ...decision, source: "model" });
 });
 
+test("short exchanges can get a natural reply and follow-ups carry bounded conversation context", async () => {
+  const reply = "¡De nada! Si te apetece algo más, dime.";
+  assert.deepEqual(await interpretCatalogQuestion("Muchas gracias", "luna", "x", async () => modelReply({ kind: "chat", reply })),
+    { kind: "chat", reply, source: "model" });
+
+  const history = [{ role: "assistant", text: "Encontré dos hamburguesas en la carta." }];
+  const result = await interpretCatalogQuestion("¿Y la de pollo?", "luna", "x", async (_url, init) => {
+    assert.deepEqual(JSON.parse(JSON.parse(init.body).input), { previousTurns: history, latestMessage: "¿Y la de pollo?" });
+    return modelReply({ kind: "catalog", query: "hamburguesa de pollo" });
+  }, { history });
+  assert.deepEqual(result, { kind: "catalog", query: "hamburguesa de pollo", promotions: false, source: "model" });
+});
+
+test("checkout requests and drafts still use the order flow, and social messages degrade gracefully", async () => {
+  const mustNotCall = () => assert.fail("This text should stay in the order flow");
+  for (const text of ["Me quedo con esa", "quiero la de pollo", "agrega una", "listo", "me llamo María"]) {
+    assert.equal(pilotMessageText(text), null);
+    assert.equal(await interpretCatalogQuestion(text, "luna", "x", mustNotCall), null);
+  }
+  assert.equal(await interpretCatalogQuestion("Gracias", "luna", "x", mustNotCall, { catalogOnly: true }), null);
+  assert.equal(await interpretCatalogQuestion("Gracias", "luna", "x", async () => new Response(null, { status: 503 })), null);
+  assert.equal(await interpretCatalogQuestion("Gracias", "luna", "x", async () => modelReply({ kind: "chat", reply: "https://example.com" })), null);
+});
+
 test("provider errors and malformed model output fall back to the same catalog intent", async () => {
   const expected = { kind: "catalog", query: "pizzas", promotions: true, source: "rules" };
   assert.deepEqual(await interpretCatalogQuestion(combinedQuestion, "luna", "x", async () => new Response(null, { status: 429 })), expected);
@@ -95,19 +119,21 @@ test("provider errors and malformed model output fall back to the same catalog i
 test("the webhook answers with the current restaurant's prices and explicit promotions while keeping the draft", async () => {
   const path = new URL("../supabase/functions/whatsapp-webhook/index.ts", import.meta.url);
   const source = ts.createSourceFile(path.pathname, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
-  const declaration = source.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === "answerPilotCatalogQuestion");
+  const declaration = source.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === "answerPilotMessage");
   assert.ok(declaration);
   const code = ts.transpileModule(declaration.getText(source), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   let selectedModel = "spark";
+  let apiKey;
   const db = { from: (table) => {
     assert.equal(table, "platform_whatsapp_settings");
     return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { catalog_pilot_model: selectedModel } }) }) }) };
   } };
   const dependencies = {
-    Deno: { env: { get: (key) => ({ WHATSAPP_CATALOG_PILOT_RESTAURANT_ID: restaurantId, WHATSAPP_CATALOG_PILOT_TEST_PHONE: testerPhone })[key] } },
+    Deno: { env: { get: (key) => ({ WHATSAPP_CATALOG_PILOT_RESTAURANT_ID: restaurantId, WHATSAPP_CATALOG_PILOT_TEST_PHONE: testerPhone, WHATSAPP_META_API_KEY: apiKey })[key] } },
     catalogPilotModels, catalogPilotKeyNames, catalogPilotLabels,
     isCatalogPilotTester,
     catalogQuestionText,
+    pilotMessageText,
     interpretCatalogQuestion,
     getOpenDraft: async () => ({ checkout_step: "variant" }),
     listProducts: async (_db, id) => {
@@ -130,7 +156,7 @@ test("the webhook answers with the current restaurant's prices and explicit prom
     },
     updateConversationState: () => assert.fail("looking at the menu should preserve an active draft"),
   };
-  const answer = Function(...Object.keys(dependencies), code + "\nreturn answerPilotCatalogQuestion;")(...Object.values(dependencies));
+  const answer = Function(...Object.keys(dependencies), code + "\nreturn answerPilotMessage;")(...Object.values(dependencies));
   const conversation = { id: "draft", state: "drafting_order" };
   assert.equal(await answer(db, { from_phone: testerPhone }, conversation, restaurantId, combinedQuestion), true);
   assert.equal(await answer(db, { from_phone: "59170000002" }, conversation, restaurantId, combinedQuestion), false);
@@ -140,8 +166,34 @@ test("the webhook answers with the current restaurant's prices and explicit prom
   assert.equal(await answer(db, { from_phone: testerPhone }, conversation, restaurantId, combinedQuestion), false);
   selectedModel = "spark";
   dependencies.getOpenDraft = async () => ({ checkout_step: "address" });
-  const checkoutAnswer = Function(...Object.keys(dependencies), code + "\nreturn answerPilotCatalogQuestion;")(...Object.values(dependencies));
+  const checkoutAnswer = Function(...Object.keys(dependencies), code + "\nreturn answerPilotMessage;")(...Object.values(dependencies));
   assert.equal(await checkoutAnswer(db, { from_phone: testerPhone }, conversation, restaurantId, combinedQuestion), false);
+
+  apiKey = "test-key";
+  const previous = [{ role: "user", text: "Hola, estoy viendo qué comer" }];
+  dependencies.recentPilotTurns = async () => previous;
+  dependencies.interpretCatalogQuestion = async (text, model, key, _fetch, options) => {
+    assert.equal(text, "No sé qué pedir todavía");
+    assert.equal(model, "spark");
+    assert.equal(key, apiKey);
+    assert.deepEqual(options, { history: previous, catalogOnly: false });
+    return { kind: "chat", reply: "¿Se te antoja algo liviano o algo más contundente?", source: "model" };
+  };
+  let sent = 0;
+  dependencies.sendWhatsAppTextMessage = async (message) => {
+    sent++;
+    assert.deepEqual(message, {
+      to: testerPhone,
+      body: "¿Se te antoja algo liviano o algo más contundente?\n\nModo prueba · Muse Spark 1.3 Contributor",
+      source: "pilot_reply",
+    });
+  };
+  const chat = Function(...Object.keys(dependencies), code + "\nreturn answerPilotMessage;")(...Object.values(dependencies));
+  const browsing = { id: "pilot", state: "browsing_menu" };
+  assert.equal(await chat(db, { from_phone: testerPhone }, browsing, restaurantId, "No sé qué pedir todavía"), true);
+  assert.equal(await chat(db, { from_phone: testerPhone }, browsing, restaurantId, "Me quedo con esa"), false);
+  assert.equal(await chat(db, { from_phone: testerPhone }, { ...browsing, state: "handoff" }, restaurantId, "Hola"), false);
+  assert.equal(sent, 1);
 });
 
 test("the database accepts only the three pilot models and pause, and only Superadmin can switch", async () => {

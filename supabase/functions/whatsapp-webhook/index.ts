@@ -1,11 +1,11 @@
-// @ts-expect-error -- Supabase Edge Functions resolve remote Deno imports at deploy time.
+// @ts-ignore -- Deno resolves this remote import; the web TypeScript project does not.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.108.2";
 import { AsyncLocalStorage } from 'node:async_hooks';
-// @ts-expect-error -- Deno requires the .ts extension for local Edge Function imports.
+// @ts-ignore -- Deno requires the .ts extension for local Edge Function imports.
 import { decryptWhatsAppToken } from '../_shared/whatsapp-credentials.ts';
-// @ts-expect-error -- Deno requires the .ts extension for local Edge Function imports.
-import { catalogQuestionText, interpretCatalogQuestion, isCatalogPilotTester } from "../_shared/whatsapp-catalog-pilot.ts";
-// @ts-expect-error -- Deno requires the .ts extension for local Edge Function imports.
+// @ts-ignore -- Deno requires the .ts extension for local Edge Function imports.
+import { catalogQuestionText, interpretCatalogQuestion, isCatalogPilotTester, pilotMessageText, type PilotTurn } from "../_shared/whatsapp-catalog-pilot.ts";
+// @ts-ignore -- Deno requires the .ts extension for local Edge Function imports.
 import { catalogPilotKeyNames, catalogPilotLabels, catalogPilotModels } from "../_shared/whatsapp-catalog-models.ts";
 
 type WhatsAppChannel = { key: string; restaurantId: string | null; phoneNumberId: string; token: string; freeEntryExpiresAt?: string };
@@ -1153,7 +1153,7 @@ async function handleIncomingWhatsAppMessage(supabase: ReturnType<typeof createS
     command.kind === "text" &&
     fixedRestaurantId &&
     conversation.restaurant_id === fixedRestaurantId &&
-    await answerPilotCatalogQuestion(supabase, row, conversation, fixedRestaurantId, command.text)
+    await answerPilotMessage(supabase, row, conversation, fixedRestaurantId, command.text)
   ) {
     return;
   }
@@ -1493,7 +1493,41 @@ async function listProducts(
   return ((data ?? []) as ProductSummaryRow[]).filter((product) => isProductCurrentlyOrderable(product));
 }
 
-async function answerPilotCatalogQuestion(
+async function recentPilotTurns(
+  supabase: ReturnType<typeof createSupabaseAdminClient>,
+  row: WhatsAppMessageRow,
+  conversation: WhatsAppConversationRow,
+): Promise<PilotTurn[]> {
+  const { data, error } = await supabase.from("whatsapp_messages")
+    .select("message_text,direction:payload->>direction,source:payload->>source")
+    .eq("conversation_id", conversation.id)
+    .eq("from_phone", row.from_phone)
+    .eq("message_type", "text")
+    .neq("message_id", row.message_id)
+    .lte("received_at", row.received_at)
+    .gte("received_at", new Date(Date.now() - 20 * 60_000).toISOString())
+    .order("received_at", { ascending: false })
+    .limit(8);
+  if (error) return [];
+
+  const turns: PilotTurn[] = [];
+  for (const turn of data ?? []) {
+    const message = turn.message_text;
+    if (!message) continue;
+    if (turn.direction === "outbound") {
+      if (turn.source !== "pilot_reply") continue;
+      const text = message.split("\n\nModo prueba ·")[0].slice(0, 360).trim();
+      if (text) turns.push({ role: "assistant", text });
+    } else if (turn.direction === "inbound") {
+      const text = pilotMessageText(message);
+      if (text && !whatsAppSafetyBlockReason(normalizeForMatch(text), "browsing_menu")) turns.push({ role: "user", text });
+    }
+    if (turns.length === 4) break;
+  }
+  return turns.reverse();
+}
+
+async function answerPilotMessage(
   supabase: ReturnType<typeof createSupabaseAdminClient>,
   row: WhatsAppMessageRow,
   conversation: WhatsAppConversationRow,
@@ -1505,9 +1539,10 @@ async function answerPilotCatalogQuestion(
     testerPhone: Deno.env.get("WHATSAPP_CATALOG_PILOT_TEST_PHONE") ?? Deno.env.get("WHATSAPP_LUNA_TEST_PHONE"),
   }, restaurantId, row.from_phone)) return false;
   if (!["idle", "browsing_menu", "drafting_order"].includes(conversation.state)) return false;
-  const question = catalogQuestionText(input);
+  const catalogOnly = conversation.state === "drafting_order";
+  const question = catalogOnly ? catalogQuestionText(input) : pilotMessageText(input);
   if (!question) return false;
-  if (conversation.state === "drafting_order") {
+  if (catalogOnly) {
     const draft = await getOpenDraft(supabase, conversation.id);
     if (draft && !["catalog", "variant", "option", "quantity"].includes(draft.checkout_step)) return false;
   }
@@ -1516,8 +1551,18 @@ async function answerPilotCatalogQuestion(
   const model = catalogPilotModels.find((option) => option === data?.catalog_pilot_model);
   if (!model || model === "off") return false;
   const apiKey = Deno.env.get(catalogPilotKeyNames[model])?.trim();
-  const intent = await interpretCatalogQuestion(question, model, apiKey);
+  const history = apiKey && !catalogOnly ? await recentPilotTurns(supabase, row, conversation) : [];
+  const intent = await interpretCatalogQuestion(question, model, apiKey, fetch, { history, catalogOnly });
   if (!intent) return false;
+  const modelLabel = catalogPilotLabels[model];
+  if (intent.kind === "chat") {
+    await sendWhatsAppTextMessage({
+      to: row.from_phone,
+      body: `${intent.reply}\n\nModo prueba · ${modelLabel}`,
+      source: "pilot_reply",
+    });
+    return true;
+  }
   const [products, categories] = await Promise.all([
     listProducts(supabase, restaurantId),
     listCategories(supabase, restaurantId),
@@ -1550,10 +1595,9 @@ async function answerPilotCatalogQuestion(
   }
   if (!sections.length) return false;
 
-  const modelLabel = catalogPilotLabels[model];
   const source = intent.source === "model" ? modelLabel : `Reglas de respaldo · ${modelLabel} ${apiKey ? "sin respuesta utilizable" : "sin clave"}`;
   sections.push(`Modo prueba · ${source}`);
-  await sendWhatsAppTextMessage({ to: row.from_phone, body: sections.join("\n\n") });
+  await sendWhatsAppTextMessage({ to: row.from_phone, body: sections.join("\n\n"), source: "pilot_reply" });
   if (conversation.state !== "drafting_order") {
     await updateConversationState(supabase, conversation.id, "browsing_menu", "catalog_question", row.message_id);
   }
@@ -6248,11 +6292,13 @@ export async function sendWhatsAppTextMessage({
   body,
   previewUrl = false,
   phoneNumberId,
+  source = "bot_text",
 }: {
   to: string;
   body: string;
   previewUrl?: boolean;
   phoneNumberId?: string;
+  source?: "bot_text" | "pilot_reply";
 }) {
   const sender = currentSender();
   const token = sender.token;
@@ -6288,7 +6334,7 @@ export async function sendWhatsAppTextMessage({
     phoneNumberId,
     messageType: "text",
     messageText: body,
-    source: "bot_text",
+    source,
     outboundPayload: {
       messaging_product: "whatsapp",
       to,

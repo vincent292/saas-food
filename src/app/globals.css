@@ -225,6 +225,43 @@ textarea {
   }
 }
 
+/* The site-wide footer follows the public surface immediately above it. */
+.public-legal-footer {
+  background: var(--legal-footer-bg, var(--background));
+  color: var(--legal-footer-muted, #59677a);
+  border-top: 1px solid var(--legal-footer-border, #e5e7eb);
+  padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+}
+.public-legal-footer-inner {
+  display: grid; gap: 4px; max-width: 74rem; margin-inline: auto;
+  font-size: .75rem; line-height: 1.45;
+}
+.public-legal-footer address,
+.public-legal-footer nav { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .65rem; font-style: normal; }
+.public-legal-footer strong,
+.public-legal-footer a { color: var(--legal-footer-ink, #12355b); font-weight: 650; }
+.public-legal-footer nav a { display: inline-flex; align-items: center; min-height: 32px; text-underline-offset: 3px; }
+.public-legal-footer nav a:is(:hover, :focus-visible) { text-decoration: underline; }
+.public-legal-footer small { font-size: inherit; }
+body:has([data-legal-footer-surface="soft"]) > .public-legal-footer { --legal-footer-bg: #f8fafc; }
+html:has([data-brasa-theme="horno"]),
+body:has([data-brasa-theme="horno"]) { background: #21100c; }
+body:has([data-brasa-theme="horno"]) > .public-legal-footer {
+  --legal-footer-bg: #21100c; --legal-footer-ink: #fff2da; --legal-footer-muted: #dcbfab; --legal-footer-border: #634030;
+}
+html:has([data-brasa-theme="terraza"]),
+body:has([data-brasa-theme="terraza"]) { background: #f8f4e8; }
+body:has([data-brasa-theme="terraza"]) > .public-legal-footer {
+  --legal-footer-bg: #f8f4e8; --legal-footer-ink: #163974; --legal-footer-muted: #405471; --legal-footer-border: #b9c4da;
+}
+body:has([data-public-cart-bar]:not([data-public-cart-bar="mobile"])) > .public-legal-footer { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+@media (max-width: 1023px) {
+  body:has([data-public-cart-bar="mobile"]) > .public-legal-footer { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+}
+@media (min-width: 760px) {
+  .public-legal-footer-inner { grid-template-columns: 1fr auto; align-items: center; column-gap: 1.5rem; }
+}
+
 .public-brand-theme {
   --primary: #12355b;
   --primary-dark: #082441;

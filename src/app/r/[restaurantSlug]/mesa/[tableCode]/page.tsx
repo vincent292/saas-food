@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { RestaurantThemeProvider } from "@/components/restaurant/RestaurantThemeProvider";
+import { presentBrasaProducts, presentBrasaRestaurant } from "@/lib/utils/brasa-demo";
+import { readBrasaTheme } from "@/lib/utils/brasa-theme.server";
 import { TableOrderClient } from "@/components/tables/TableOrderClient";
 import { categoryService } from "@/lib/services/category.service";
 import { productService } from "@/lib/services/product.service";
@@ -12,9 +14,9 @@ export default async function TableOrderPage({
   searchParams,
 }: {
   params: Promise<{ restaurantSlug: string; tableCode: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; estilo?: string }>;
 }) {
-  const [{ restaurantSlug, tableCode }, { error }] = await Promise.all([params, searchParams]);
+  const [{ restaurantSlug, tableCode }, { error, estilo }] = await Promise.all([params, searchParams]);
   const restaurant = await restaurantService.getPublicBySlug(restaurantSlug);
 
   if (!restaurant) {
@@ -33,11 +35,15 @@ export default async function TableOrderPage({
     restaurantService.getPublicSettings(restaurant.id),
     productService.listPublicConfigurationsByRestaurant(restaurant.id),
   ]);
-  const bankQrAvailable = await bankOrderPaymentService.availableForRestaurant(restaurant.id, settings?.currency);
+  const theme = await readBrasaTheme(restaurant.slug, estilo);
+  const [bankQrAvailable, stockAvailability] = await Promise.all([
+    bankOrderPaymentService.availableForRestaurant(restaurant.id, settings?.currency),
+    theme ? productService.listPublicStockAvailability(restaurant, products) : Promise.resolve([]),
+  ]);
 
   return (
     <RestaurantThemeProvider>
-      <TableOrderClient bankQrAvailable={bankQrAvailable} categories={categories} configuration={configuration} orderError={error} products={products} restaurant={restaurant} settings={settings} table={table} />
+      <TableOrderClient bankQrAvailable={bankQrAvailable} categories={categories} configuration={configuration} initialTheme={theme} orderError={error} products={theme ? presentBrasaProducts(products) : products} restaurant={presentBrasaRestaurant(restaurant)} stockAvailability={stockAvailability} settings={settings} table={table} tableAccessKey={table.code} />
     </RestaurantThemeProvider>
   );
 }

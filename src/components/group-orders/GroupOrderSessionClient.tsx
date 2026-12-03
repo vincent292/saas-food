@@ -19,6 +19,7 @@ import {
 } from "@/app/r/actions";
 import { GoogleLocationFields } from "@/components/location/GoogleLocationFields";
 import { ReceiptViewerButton } from "@/components/payments/ReceiptViewerButton";
+import type { BrasaTheme } from "@/lib/utils/brasa-demo";
 import { ProductOptionModal, type ProductConfigMap } from "@/components/public-menu/PublicRestaurantOrderClient";
 import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/Button";
@@ -136,6 +137,7 @@ export function GroupOrderSessionClient({
   initialHostAccessToken,
   initialParticipantToken,
   currentParticipantId,
+  demoTheme,
   orderError,
 }: {
   restaurant: Restaurant;
@@ -153,6 +155,7 @@ export function GroupOrderSessionClient({
   initialHostAccessToken?: string;
   initialParticipantToken?: string;
   currentParticipantId?: string;
+  demoTheme?: BrasaTheme;
   orderError?: string;
 }) {
   const router = useRouter();
@@ -478,7 +481,7 @@ export function GroupOrderSessionClient({
   }
 
   return (
-    <main className="min-h-screen bg-[linear-gradient(180deg,var(--color-surface)_0%,var(--background)_50%,var(--color-surface)_100%)] px-3 py-4 text-[var(--text)] sm:px-6 lg:px-8">
+    <main data-legal-footer-surface="soft" className="min-h-screen bg-[linear-gradient(180deg,var(--color-surface)_0%,var(--background)_50%,var(--color-surface)_100%)] px-3 py-4 text-[var(--text)] sm:px-6 lg:px-8">
       <div className="mx-auto max-w-6xl space-y-5">
         <header className="flex flex-col gap-3 rounded-[1.5rem] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
@@ -1171,7 +1174,7 @@ export function GroupOrderSessionClient({
         </div>
       ) : null}
 
-      {selectedProduct ? <ProductOptionModal config={configuration[selectedProduct.id]} onAdd={addConfiguredProduct} onClose={() => setSelectedProduct(null)} product={selectedProduct} /> : null}
+      {selectedProduct ? <ProductOptionModal demoTheme={demoTheme} config={configuration[selectedProduct.id]} onAdd={addConfiguredProduct} onClose={() => setSelectedProduct(null)} product={selectedProduct} /> : null}
 
       {isPending ? (
         <div className="fixed inset-x-0 top-4 z-[100] mx-auto flex w-fit items-center gap-2 rounded-full bg-[var(--primary)] px-4 py-3 text-sm font-black text-white shadow-2xl">

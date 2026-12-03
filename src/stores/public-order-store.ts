@@ -30,7 +30,7 @@ type PublicOrderStore = {
   carts: Record<string, PublicCartItem[]>;
   checkoutPreferences: Record<string, CheckoutPreferences>;
   addCartItem: (metadata: CartMetadata, item: PublicCartItem) => void;
-  changeCartItemQuantity: (metadata: CartMetadata, cartId: string, delta: number) => void;
+  changeCartItemQuantity: (metadata: CartMetadata, cartId: string, delta: number | "remove") => void;
   hydrateCart: (restaurantSlug: string) => void;
   initializeCheckout: (restaurantSlug: string, preferences: CheckoutPreferences) => void;
   setCheckoutPreferences: (restaurantSlug: string, preferences: Partial<CheckoutPreferences>) => void;
@@ -40,18 +40,30 @@ function persistCart(metadata: CartMetadata, items: PublicCartItem[]) {
   writeCart(items, metadata);
 }
 
+function readPublicCart(restaurantSlug: string): PublicCartItem[] {
+  const lines = new Map<string, PublicCartItem>();
+  for (const item of readCart(restaurantSlug)) {
+    const cartId = item.cartId ?? [item.productId, item.variantId ?? "base", ...(item.optionIds ?? []).slice().sort()].join(":");
+    const existing = lines.get(cartId);
+    lines.set(cartId, existing
+      ? { ...existing, quantity: existing.quantity + item.quantity }
+      : { ...item, cartId, imageUrl: item.imageUrl ?? "" });
+  }
+  return [...lines.values()];
+}
+
 export const usePublicOrderStore = create<PublicOrderStore>((set, get) => ({
   carts: {},
   checkoutPreferences: {},
 
   hydrateCart: (restaurantSlug) => {
     set((state) => ({
-      carts: { ...state.carts, [restaurantSlug]: readCart(restaurantSlug) as PublicCartItem[] },
+      carts: { ...state.carts, [restaurantSlug]: readPublicCart(restaurantSlug) },
     }));
   },
 
   addCartItem: (metadata, item) => {
-    const current = readCart(metadata.restaurantSlug) as PublicCartItem[];
+    const current = readPublicCart(metadata.restaurantSlug);
     const existing = current.find((cartItem) => cartItem.cartId === item.cartId);
     const next = existing
       ? current.map((cartItem) => (cartItem.cartId === item.cartId ? { ...cartItem, quantity: cartItem.quantity + 1 } : cartItem))
@@ -62,9 +74,12 @@ export const usePublicOrderStore = create<PublicOrderStore>((set, get) => ({
   },
 
   changeCartItemQuantity: (metadata, cartId, delta) => {
-    const next = (readCart(metadata.restaurantSlug) as PublicCartItem[])
-      .map((item) => (item.cartId === cartId ? { ...item, quantity: item.quantity + delta } : item))
-      .filter((item) => item.quantity > 0);
+    const current = readPublicCart(metadata.restaurantSlug);
+    const next = delta === "remove"
+      ? current.filter((item) => item.cartId !== cartId)
+      : current
+        .map((item) => (item.cartId === cartId ? { ...item, quantity: item.quantity + delta } : item))
+        .filter((item) => item.quantity > 0);
 
     persistCart(metadata, next);
     set((state) => ({ carts: { ...state.carts, [metadata.restaurantSlug]: next } }));

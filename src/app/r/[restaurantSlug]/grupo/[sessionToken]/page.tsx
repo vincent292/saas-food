@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 import { unstable_cache } from "next/cache";
 import { GroupOrderSessionClient, type GroupOrderItemView, type GroupOrderParticipantView, type GroupOrderSessionView } from "@/components/group-orders/GroupOrderSessionClient";
-import { RestaurantThemeProvider } from "@/components/restaurant/RestaurantThemeProvider";
+import { BrasaOrderSurface } from "@/components/public-menu/BrasaOrderLayout";
+import { presentBrasaProducts, presentBrasaRestaurant } from "@/lib/utils/brasa-demo";
+import { readBrasaTheme } from "@/lib/utils/brasa-theme.server";
 import { categoryService } from "@/lib/services/category.service";
 import { productService } from "@/lib/services/product.service";
 import { restaurantService } from "@/lib/services/restaurant.service";
@@ -31,7 +33,7 @@ export default async function GroupOrderPage({
   searchParams,
 }: {
   params: Promise<{ restaurantSlug: string; sessionToken: string }>;
-  searchParams: Promise<{ host?: string; participant?: string; error?: string; local?: string }>;
+  searchParams: Promise<{ host?: string; participant?: string; error?: string; local?: string; estilo?: string }>;
 }) {
   const [{ restaurantSlug, sessionToken }, query] = await Promise.all([params, searchParams]);
   const restaurant = await restaurantService.getPublicBySlug(restaurantSlug);
@@ -165,11 +167,12 @@ export default async function GroupOrderPage({
     };
   }
 
+  const theme = session.multisiteEnabled ? undefined : await readBrasaTheme(restaurant.slug, query.estilo);
   return (
-    <RestaurantThemeProvider>
+    <BrasaOrderSurface theme={theme}>
       <GroupOrderSessionClient
         categories={catalog.categories}
-        catalogRestaurant={catalogRestaurant}
+        catalogRestaurant={theme ? presentBrasaRestaurant(catalogRestaurant) : catalogRestaurant}
         configuration={configByProduct}
         currentParticipantId={currentParticipant?.id}
         initialHostAccessToken={validatedHostAccessToken}
@@ -177,14 +180,15 @@ export default async function GroupOrderPage({
         items={items}
         orderError={query.error}
         participants={participants}
-        products={catalog.products}
-        restaurant={restaurant}
+        products={theme ? presentBrasaProducts(catalog.products) : catalog.products}
+        demoTheme={theme}
+        restaurant={theme ? presentBrasaRestaurant(restaurant) : restaurant}
         multisiteRestaurants={multisiteRestaurants.filter((candidate) => candidate.latitude != null && candidate.longitude != null)}
         session={session}
         settings={settings}
         deliveryZones={deliveryZones}
         stockAvailability={stockAvailability}
       />
-    </RestaurantThemeProvider>
+    </BrasaOrderSurface>
   );
 }

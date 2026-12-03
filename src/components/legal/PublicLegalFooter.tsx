@@ -15,29 +15,20 @@ export function PublicLegalFooter() {
   if (isInternalPath(pathname)) return null;
 
   return (
-    <footer className="border-t border-white/10 bg-[#12355B] px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-7 text-white/75 sm:px-6 lg:pb-8">
-      <div className="mx-auto grid max-w-7xl gap-6 text-center text-sm sm:grid-cols-[1fr_auto] sm:text-left">
-        <address className="not-italic leading-6">
-          <p className="font-black text-white">Yopido</p>
-          <p>Proveedor de servicios tecnológicos</p>
-          <p>Avenida América, Cochabamba, Cochabamba 2500, Bolivia</p>
-          <p>NIT: 8039368352</p>
+    <footer className="public-legal-footer">
+      <div className="public-legal-footer-inner">
+        <address>
+          <strong>Yopido</strong>
+          <span>Proveedor de servicios tecnológicos</span>
+          <span>Avenida América, Cochabamba 2500, Bolivia</span>
         </address>
-        <nav aria-label="Información legal" className="flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs font-semibold sm:justify-end sm:self-end">
-          <Link className="transition hover:text-white" href="/informacion-legal">
-            Información legal
-          </Link>
-          <Link className="transition hover:text-white" href="/privacidad">
-            Política de privacidad
-          </Link>
-          <Link className="transition hover:text-white" href="/terminos">
-            Términos y condiciones
-          </Link>
+        <nav aria-label="Información legal">
+          <Link href="/informacion-legal">Información legal</Link>
+          <Link href="/privacidad">Privacidad</Link>
+          <Link aria-label="Términos y condiciones" href="/terminos">Términos</Link>
         </nav>
+        <small>© {new Date().getFullYear()} Yopido</small>
       </div>
-      <p className="mx-auto mt-5 max-w-7xl text-center text-xs font-semibold text-white/55 sm:text-left">
-        © {new Date().getFullYear()} Yopido.
-      </p>
     </footer>
   );
 }

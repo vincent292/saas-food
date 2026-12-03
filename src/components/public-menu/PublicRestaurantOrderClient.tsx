@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowRight, Bike, CalendarClock, Check, Clock3, CreditCard, Info, MapPin, Minus, MoreVertical, Plus, ReceiptText, Search, Share2, ShoppingCart, Sparkles, Store, UserRound, UsersRound, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, Bike, CalendarClock, Check, Clock3, CreditCard, Info, MapPin, Minus, MoreVertical, Plus, ReceiptText, Search, Share2, ShoppingCart, Sparkles, Store, Trash2, UserRound, UsersRound, X } from "lucide-react";
 import Link from "next/link";
 import { type CSSProperties, type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPublicOrderAction } from "@/app/r/actions";
@@ -23,8 +23,13 @@ import { formatMoney } from "@/lib/utils/money";
 import { productAvailabilityLabels } from "@/lib/utils/product-availability";
 import { productImageFitStyle, type ProductImageFit } from "@/lib/utils/product-image-fit";
 import { publicRestaurantPath } from "@/lib/utils/public-routes";
+import type { RestaurantTable } from "@/types/order.types";
 import { usePublicOrderStore, type PublicCartItem, type PublicOrderType } from "@/stores/public-order-store";
 import { usePublicCustomerStore } from "@/stores/public-customer-store";
+import { brasaThemeCookie, type BrasaTheme } from "@/lib/utils/brasa-demo";
+import { brasaDisplay, BrasaPlatformLogo, BrasaSeal } from "./BrasaBrand";
+import { BrasaMenu } from "./BrasaMenu";
+import styles from "./BrasaMenu.module.css";
 import type { Category, Product, ProductConfiguration, ProductOption, ProductOptionGroup, ProductStockAvailability, ProductVariant } from "@/types/product.types";
 import type { BusinessHour, Restaurant, RestaurantAnnouncement, RestaurantDeliveryZone, RestaurantSettings } from "@/types/restaurant.types";
 
@@ -95,6 +100,7 @@ export function PublicRestaurantOrderClient({
   stockAvailability,
   deliveryZones,
   initialOrderOpen = false,
+  initialDemoTheme,
   orderError,
 }: {
   restaurant: Restaurant;
@@ -108,8 +114,10 @@ export function PublicRestaurantOrderClient({
   stockAvailability: ProductStockAvailability[];
   deliveryZones: RestaurantDeliveryZone[];
   initialOrderOpen?: boolean;
+  initialDemoTheme?: BrasaTheme;
   orderError?: string;
 }) {
+  const [demoTheme, setDemoTheme] = useState(initialDemoTheme);
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [productQuery, setProductQuery] = useState("");
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -193,7 +201,7 @@ export function PublicRestaurantOrderClient({
   const hasLogoImage = isDisplayImage(restaurant.logoUrl);
   const logoText = initials(restaurant.name) || restaurant.name.slice(0, 1).toUpperCase();
   const heroImage = isDisplayImage(restaurant.bannerUrl) ? restaurant.bannerUrl : defaultImage;
-  const heroStatusText = businessStatus.hasSchedule
+  const heroStatusText = activeClosure ? availabilityLabel : businessStatus.hasSchedule
     ? businessStatus.isOpen
       ? `Abierto hasta las ${businessStatus.todayHours.split(" - ")[1] || businessStatus.todayHours}`
       : `Cerrado · Abre ${formatHeroOpeningLabel(businessStatus.nextOpeningInputValue, businessStatus.currentInputValue)}`
@@ -260,7 +268,7 @@ export function PublicRestaurantOrderClient({
     setSelectedProduct(null);
   }
 
-  function changeQuantity(cartId: string, delta: number) {
+  function changeQuantity(cartId: string, delta: number | "remove") {
     changeCartItemQuantity({ restaurantId: restaurant.id, restaurantName: restaurant.name, restaurantSlug: restaurant.slug }, cartId, delta);
   }
 
@@ -306,10 +314,22 @@ export function PublicRestaurantOrderClient({
     }
   }
 
+  useEffect(() => {
+    if (!demoTheme) return;
+    document.cookie = `${brasaThemeCookie}=${demoTheme}; Max-Age=2592000; Path=/; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
+  }, [demoTheme]);
+
+  function switchDemoTheme(theme: BrasaTheme) {
+    setDemoTheme(theme);
+    const url = new URL(window.location.href);
+    url.searchParams.set("estilo", theme);
+    window.history.replaceState(null, "", url);
+  }
+
   return (
-    <main className="min-h-screen bg-[linear-gradient(180deg,var(--color-surface)_0%,var(--background)_44%,var(--color-surface)_100%)] text-[var(--text)]" style={publicBackgroundStyle}>
+    <main data-legal-footer-surface="soft" data-brasa-theme={demoTheme} className={cn(demoTheme && styles.menu, demoTheme && brasaDisplay.variable, "min-h-screen bg-[linear-gradient(180deg,var(--color-surface)_0%,var(--background)_44%,var(--color-surface)_100%)] text-[var(--text)]")} style={publicBackgroundStyle}>
       <div className="mx-auto max-w-7xl px-4"><RecoverOrderNotice restaurantId={restaurant.id} /></div>
-      <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--color-card-elevated)] text-[var(--text)] shadow-[0_12px_34px_rgb(18_53_91_/_0.08)] backdrop-blur-xl">
+      {!demoTheme && <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--color-card-elevated)] text-[var(--text)] shadow-[0_12px_34px_rgb(18_53_91_/_0.08)] backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-2 sm:justify-between sm:gap-3 sm:px-6 sm:py-3 lg:px-8">
           <Link className="flex min-w-0 flex-1 items-center sm:flex-none" href={publicRestaurantPath(restaurant.slug)}>
             <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 text-base font-black text-[var(--color-on-primary)] shadow-sm sm:h-12 sm:w-12">
@@ -348,7 +368,7 @@ export function PublicRestaurantOrderClient({
             </button>
           </div>
         </div>
-      </header>
+      </header>}
 
       {visibleAnnouncement ? (
         <div className="fixed inset-0 z-[90] grid place-items-center bg-[rgb(8_36_65_/_0.72)] p-4 text-[var(--text)] backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={visibleAnnouncement.title} onClick={closeAnnouncementModal}>
@@ -382,6 +402,29 @@ export function PublicRestaurantOrderClient({
         </div>
       ) : null}
 
+      {demoTheme ? (
+        <BrasaMenu
+          cartQuantity={cartQuantity}
+          categories={categories}
+          category={selectedCategory}
+          logo={restaurant.logoUrl}
+          name={restaurant.name}
+          onCart={openDrawer}
+          onCategoryChange={setSelectedCategory}
+          onHours={() => setRestaurantHoursOpen(true)}
+          onInfo={() => setRestaurantMenuOpen(true)}
+          onProduct={setSelectedProduct}
+          onQueryChange={setProductQuery}
+          onThemeChange={switchDemoTheme}
+          products={filteredProducts}
+          query={productQuery}
+          slug={restaurant.slug}
+          status={heroStatusText}
+          stockByProduct={stockByProduct}
+          theme={demoTheme}
+          total={total}
+        />
+      ) : <>
       <div className="mx-auto max-w-6xl px-3 pb-28 pt-5 sm:px-6 lg:px-8 lg:pb-8">
         <section className="min-w-0">
           <div className="relative mb-4 overflow-hidden rounded-[1.55rem] bg-[var(--primary)] shadow-[0_18px_44px_rgb(8_36_65_/_0.16)] sm:mb-5 sm:rounded-[1.85rem]">
@@ -505,7 +548,7 @@ export function PublicRestaurantOrderClient({
         </section>
       </div>
 
-      <button className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 z-40 flex min-h-14 items-center justify-between gap-3 rounded-[1.15rem] bg-[var(--primary)] px-3.5 py-2.5 text-left text-sm font-black text-[var(--color-on-primary)] shadow-2xl ring-1 ring-[var(--color-on-primary-border-strong)] lg:hidden" onClick={openDrawer} type="button">
+      <button data-public-cart-bar="mobile" className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 z-40 flex min-h-14 items-center justify-between gap-3 rounded-[1.15rem] bg-[var(--primary)] px-3.5 py-2.5 text-left text-sm font-black text-[var(--color-on-primary)] shadow-2xl ring-1 ring-[var(--color-on-primary-border-strong)] lg:hidden" onClick={openDrawer} type="button">
         <span className="inline-flex min-w-0 items-center gap-3">
           <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--surface)] text-[var(--primary)] shadow-sm">
             <ShoppingCart className="h-5 w-5" />
@@ -521,6 +564,7 @@ export function PublicRestaurantOrderClient({
           <ArrowRight className="h-4 w-4" />
         </span>
       </button>
+      </>}
 
       {restaurantMenuOpen ? (
         <RestaurantMenuSheet
@@ -557,48 +601,36 @@ export function PublicRestaurantOrderClient({
       ) : null}
 
       {drawerOpen ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center overflow-x-hidden bg-[var(--color-overlay)] px-2 pb-2 pt-16 backdrop-blur-sm sm:items-center sm:p-4" onClick={requestCloseDrawer}>
-          <div className={cn("max-h-[min(92dvh,820px)] w-full max-w-[min(100%,620px)] overflow-hidden rounded-t-[2rem] bg-[var(--surface)] text-[var(--text)] shadow-2xl sm:rounded-[2rem]", drawerClosing ? "public-sheet-exit" : "public-sheet-enter")} data-order-sheet role="dialog" aria-modal="true" aria-label="Tu pedido" onClick={(event) => event.stopPropagation()}>
-            <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--color-card-elevated)] px-4 py-4 backdrop-blur">
-              <div>
-                <h2 className="min-w-0 truncate text-xl font-semibold sm:text-2xl">Tu pedido</h2>
-                <p className="text-sm font-semibold text-[var(--muted)]">{cartQuantity} item{cartQuantity === 1 ? "" : "s"}</p>
-              </div>
-              <button aria-label="Cerrar pedido" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--color-neutral-100)]" onClick={requestCloseDrawer} type="button">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="public-order-sheet-body max-h-[calc(min(92dvh,760px)-68px)] overflow-x-hidden overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3">
-              <PublicOrderPanel
-                dynamicQrAvailable={dynamicQrAvailable}
-                cart={cart}
-                cartJson={cartJson}
-                changeQuantity={changeQuantity}
-                compact
-                notes={notes}
-                orderError={orderError}
-                orderType={orderType}
-                paymentMethod={paymentMethod}
-                fulfillmentMode={fulfillmentMode}
-                requiresInvoice={requiresInvoice}
-                restaurant={restaurant}
-                deliveryZones={deliveryZones}
-                businessHours={businessHours}
-                businessStatus={businessStatus}
-                activeClosure={activeClosure}
-                setOrderType={setOrderType}
-                setPaymentMethod={setPaymentMethod}
-                setFulfillmentMode={setFulfillmentMode}
-                setRequiresInvoice={setRequiresInvoice}
-                settings={settings}
-                total={total}
-              />
-            </div>
-          </div>
-        </div>
+        <PublicCheckoutSheet count={cartQuantity} theme={demoTheme} sealUrl={restaurant.logoUrl} closing={drawerClosing} onClose={requestCloseDrawer}>
+          <PublicOrderPanel
+            dynamicQrAvailable={dynamicQrAvailable}
+            cart={cart}
+            cartJson={cartJson}
+            changeQuantity={changeQuantity}
+            compact
+            onBackToMenu={requestCloseDrawer}
+            notes={notes}
+            orderError={orderError}
+            orderType={orderType}
+            paymentMethod={paymentMethod}
+            fulfillmentMode={fulfillmentMode}
+            requiresInvoice={requiresInvoice}
+            restaurant={restaurant}
+            deliveryZones={deliveryZones}
+            businessHours={businessHours}
+            businessStatus={businessStatus}
+            activeClosure={activeClosure}
+            setOrderType={setOrderType}
+            setPaymentMethod={setPaymentMethod}
+            setFulfillmentMode={setFulfillmentMode}
+            setRequiresInvoice={setRequiresInvoice}
+            settings={settings}
+            total={total}
+          />
+        </PublicCheckoutSheet>
       ) : null}
 
-      {selectedProduct ? <ProductOptionModal config={configByProduct[selectedProduct.id]} onAdd={addConfiguredProduct} onClose={() => setSelectedProduct(null)} product={selectedProduct} /> : null}
+      {selectedProduct ? <ProductOptionModal demoTheme={demoTheme} config={configByProduct[selectedProduct.id]} onAdd={addConfiguredProduct} onClose={() => setSelectedProduct(null)} product={selectedProduct} /> : null}
     </main>
   );
 }
@@ -797,7 +829,7 @@ function ProductVisual({ fit, name, src, className }: { fit?: ProductImageFit; n
   if (isDisplayImage(src)) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img alt={name} className={cn("object-cover", className)} src={src ?? undefined} style={productImageFitStyle(fit)} />
+      <img alt={name} loading="lazy" className={cn("object-cover", className)} src={src ?? undefined} style={productImageFitStyle(fit)} />
     );
   }
 
@@ -901,11 +933,13 @@ function ProductTile({ product, config, availability, onSelect }: { product: Pro
 export function ProductOptionModal({
   product,
   config,
+  demoTheme,
   onClose,
   onAdd,
 }: {
   product: Product;
   config?: ProductConfigMap[string];
+  demoTheme?: BrasaTheme;
   onClose: () => void;
   onAdd: (product: Product, variant: ProductVariant | null, selectedOptions: ProductOption[]) => void;
 }) {
@@ -984,8 +1018,8 @@ export function ProductOptionModal({
 
   return (
     <div className="fixed inset-0 z-[95] grid place-items-end bg-[var(--color-overlay)] p-0 text-[var(--text)] backdrop-blur-sm sm:place-items-center sm:p-4" onClick={requestClose}>
-      <div className={cn("relative isolate max-h-[94dvh] w-full overflow-y-auto overscroll-contain rounded-t-[2rem] bg-[var(--surface)] shadow-2xl sm:max-h-[94vh] sm:max-w-3xl sm:rounded-[2rem]", isClosing ? "public-sheet-exit" : "public-sheet-enter")} onClick={(event) => event.stopPropagation()}>
-        <div className="relative z-0 h-72 overflow-hidden bg-[var(--primary)] sm:h-80">
+      <div className={cn("relative isolate max-h-[94dvh] w-full overflow-y-auto overscroll-contain rounded-t-[2rem] bg-[var(--surface)] shadow-2xl sm:max-h-[94vh] sm:max-w-3xl sm:rounded-[2rem]", demoTheme && styles.productSheet, isClosing ? "public-sheet-exit" : "public-sheet-enter")} aria-label={product.name} aria-modal="true" role="dialog" onClick={(event) => event.stopPropagation()}>
+        <div data-product-photo="" className="relative z-0 h-72 overflow-hidden bg-[var(--primary)] sm:h-80">
           <ProductVisual className="pointer-events-none h-full w-full" fit={product} name={product.name} src={product.imageUrl} />
           <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-black/42 to-transparent" />
           <div className="pointer-events-none absolute left-4 right-4 top-[calc(1rem+env(safe-area-inset-top))] z-40 flex items-center justify-between">
@@ -1000,7 +1034,7 @@ export function ProductOptionModal({
           </div>
         </div>
 
-        <div className="relative z-20 -mt-8 grid gap-5 rounded-t-[2rem] bg-[var(--surface)] p-4 sm:p-6">
+        <div data-product-details="" className="relative z-20 -mt-8 grid gap-5 rounded-t-[2rem] bg-[var(--surface)] p-4 sm:p-6">
           <div className="relative z-10 flex items-start justify-between gap-4">
             <div className="min-w-0">
               <p className="text-xs font-black uppercase text-[var(--primary)]">Personalizar</p>
@@ -1018,7 +1052,7 @@ export function ProductOptionModal({
               ) : null}
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-2 border-y border-[var(--border)] py-3 text-center text-xs font-bold text-[var(--muted)]">
+          {!demoTheme && <div className="grid grid-cols-3 gap-2 border-y border-[var(--border)] py-3 text-center text-xs font-bold text-[var(--muted)]">
             <span>
               <strong className="block text-sm text-[var(--text)]">{Math.max(variants.length, 1)}</strong>
               {variants.length === 1 ? "Variante" : "Variantes"}
@@ -1031,7 +1065,7 @@ export function ProductOptionModal({
               <strong className="block text-sm text-[var(--text)]">{formatMoney(product.price)}</strong>
               {product.compareAtPrice ? <span className="line-through">{formatMoney(product.compareAtPrice)}</span> : "Base"}
             </span>
-          </div>
+          </div>}
           {variants.length ? (
             <section>
               <div className="flex items-center justify-between gap-3">
@@ -1100,7 +1134,7 @@ export function ProductOptionModal({
           })}
         </div>
 
-        <div className="sticky bottom-0 z-30 grid gap-3 border-t border-[var(--border)] bg-[var(--color-card-elevated)] p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur sm:grid-cols-[1fr_auto] sm:items-center">
+        <div data-product-actions="" className="sticky bottom-0 z-30 grid gap-3 border-t border-[var(--border)] bg-[var(--color-card-elevated)] p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur sm:grid-cols-[1fr_auto] sm:items-center">
           <div>
             <p className="text-xs font-black uppercase text-[var(--muted)]">Total producto</p>
             <p className="text-2xl font-black text-[var(--primary)]">{totalLabel}</p>
@@ -1115,12 +1149,40 @@ export function ProductOptionModal({
   );
 }
 
+export function PublicCheckoutSheet({ count, theme, sealUrl, closing = false, onClose, children }: {
+  count: number; theme?: BrasaTheme; sealUrl?: string; closing?: boolean; onClose: () => void; children: ReactNode;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-x-hidden bg-[var(--color-overlay)] px-2 pb-2 pt-16 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
+      <div className={cn("max-h-[min(92dvh,820px)] w-full max-w-[min(100%,620px)] overflow-hidden rounded-t-[2rem] bg-[var(--surface)] text-[var(--text)] shadow-2xl sm:rounded-[2rem]", theme && styles.orderSheet, closing ? "public-sheet-exit" : "public-sheet-enter")} data-order-sheet role="dialog" aria-modal="true" aria-label="Tu pedido" onClick={(event) => event.stopPropagation()}>
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--color-card-elevated)] px-4 py-4 backdrop-blur">
+          <div className={theme ? styles.sheetIdentity : undefined}>
+            {theme && sealUrl && <BrasaSeal src={sealUrl} />}
+            <div>
+              <h2 className="min-w-0 truncate text-xl font-semibold sm:text-2xl">Tu pedido</h2>
+              <p className="text-sm font-semibold text-[var(--muted)]">{count} producto{count === 1 ? "" : "s"}</p>
+            </div>
+          </div>
+          {theme && <BrasaPlatformLogo theme={theme} />}
+          <button aria-label="Cerrar pedido" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--color-neutral-100)]" onClick={onClose} type="button">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="public-order-sheet-body">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 type OrderStepKey = "fulfillment" | "customer" | "invoice" | "payment" | "review";
 type CustomerAddressMode = "saved" | "new";
 
-function PublicOrderPanel({
+export function PublicOrderPanel({
   dynamicQrAvailable = false,
   restaurant,
+  table,
   deliveryZones,
   settings,
   businessHours,
@@ -1136,6 +1198,7 @@ function PublicOrderPanel({
   requiresInvoice,
   notes,
   compact = false,
+  onBackToMenu,
   changeQuantity,
   setOrderType,
   setPaymentMethod,
@@ -1143,6 +1206,7 @@ function PublicOrderPanel({
   setRequiresInvoice,
 }: {
   restaurant: Restaurant;
+  table?: RestaurantTable;
   deliveryZones: RestaurantDeliveryZone[];
   dynamicQrAvailable?: boolean;
   settings: RestaurantSettings | null;
@@ -1159,7 +1223,8 @@ function PublicOrderPanel({
   requiresInvoice: boolean;
   notes: string;
   compact?: boolean;
-  changeQuantity: (cartId: string, delta: number) => void;
+  onBackToMenu: () => void;
+  changeQuantity: (cartId: string, delta: number | "remove") => void;
   setOrderType: (type: PublicOrderType) => void;
   setPaymentMethod: (method: "cash" | "qr") => void;
   setFulfillmentMode: (mode: "now" | "scheduled") => void;
@@ -1202,7 +1267,7 @@ function PublicOrderPanel({
   const grandTotal = total + deliveryFee;
   const useDynamicQr = dynamicQrAvailable && grandTotal >= .01 && grandTotal <= 50000;
   const qrAvailable = useDynamicQr;
-  const effectivePaymentMethod = orderType === "delivery" && deliveryPolicy.requiresQrPrepayment ? "qr" : paymentMethod;
+  const effectivePaymentMethod = table || (orderType === "delivery" && deliveryPolicy.requiresQrPrepayment) ? "qr" : paymentMethod;
   const recoveryRef = useRef<HTMLInputElement>(null);
   const checkoutScrollRef = useRef<HTMLDivElement>(null);
   const [activeStep, setActiveStep] = useState<OrderStepKey>("fulfillment");
@@ -1266,7 +1331,7 @@ function PublicOrderPanel({
     () => customerAccount.addresses.find((address) => address.id === selectedCustomerAddressId) ?? null,
     [customerAccount.addresses, selectedCustomerAddressId],
   );
-  const canUseSavedCustomer = Boolean(customerAccount.profile && (orderType !== "delivery" || (customerAddressMode === "saved" && selectedCustomerAddress)));
+  const canUseSavedCustomer = !table && Boolean(customerAccount.profile && (orderType !== "delivery" || (customerAddressMode === "saved" && selectedCustomerAddress)));
 
   useEffect(() => {
     const timer = window.setTimeout(() => void refreshCustomerAccount(), 0);
@@ -1316,13 +1381,13 @@ function PublicOrderPanel({
 
   const steps = useMemo<Array<{ key: OrderStepKey; label: string; icon: ReactNode }>>(
     () => [
-      { key: "fulfillment", label: "Entrega", icon: orderType === "delivery" ? <Bike className="h-4 w-4" /> : <Store className="h-4 w-4" /> },
+      { key: "fulfillment", label: table ? "Mesa" : "Entrega", icon: orderType === "delivery" ? <Bike className="h-4 w-4" /> : <Store className="h-4 w-4" /> },
       { key: "customer", label: "Datos", icon: <UserRound className="h-4 w-4" /> },
       ...(invoiceEnabled ? [{ key: "invoice" as const, label: "Factura", icon: <ReceiptText className="h-4 w-4" /> }] : []),
       { key: "payment", label: "Pago", icon: <CreditCard className="h-4 w-4" /> },
       { key: "review", label: "Confirmar", icon: <Check className="h-4 w-4" /> },
     ],
-    [invoiceEnabled, orderType],
+    [invoiceEnabled, orderType, table],
   );
 
   const activeStepIndex = Math.max(0, steps.findIndex((step) => step.key === activeStep));
@@ -1335,6 +1400,10 @@ function PublicOrderPanel({
 
   function validateStep(step: OrderStepKey) {
     setFormError("");
+
+    if (step === "fulfillment" && table) {
+      return qrAvailable || reject("El cobro QR no está habilitado en esta mesa. Llama al mesero para hacer tu pedido.");
+    }
 
     if (step === "fulfillment") {
       if (activeClosure) {
@@ -1366,8 +1435,8 @@ function PublicOrderPanel({
       if (!customerName.trim()) {
         return reject("Escribe tu nombre para que el restaurante identifique el pedido.");
       }
-      if (orderType === "delivery" && !customerPhone.trim()) {
-        return reject("Para envio necesitamos un WhatsApp de contacto.");
+      if ((table || orderType === "delivery") && !customerPhone.trim()) {
+        return reject("Escribe un WhatsApp de contacto para identificar tu pedido.");
       }
       if (orderType === "delivery" && !customerAddress.trim()) {
         return reject("Para envio debes registrar la direccion de entrega.");
@@ -1439,6 +1508,10 @@ function PublicOrderPanel({
     }
 
     const form = event.currentTarget;
+    if (!cart.length) {
+      event.preventDefault();
+      return;
+    }
 
     for (const step of steps) {
       if (!validateStep(step.key)) {
@@ -1493,13 +1566,28 @@ function PublicOrderPanel({
     setIsSubmitting(true);
   }
 
+  if (!cart.length) {
+    return (
+      <div className="space-y-3 pb-3 text-center">
+        {orderError ? <OrderErrorMessage error={orderError} /> : null}
+        <IllustrationAsset className="mx-auto max-w-[150px]" name="emptyCart" sizes="150px" />
+        <h3 className="text-lg font-bold">Tu carrito está vacío</h3>
+        <Button className="min-h-12" onClick={onBackToMenu} type="button">Seguir viendo la carta</Button>
+      </div>
+    );
+  }
+
   return (
     <form action={createPublicOrderAction} data-public-checkout data-step={activeStep} className={cn("w-full min-w-0 rounded-[1.5rem] bg-[var(--surface)] text-[var(--text)] shadow-sm", compact ? "rounded-none p-0 shadow-none" : "p-4")} onSubmit={handleSubmit}>
       <input defaultValue="" name="requestId" type="hidden" />
       <input defaultValue="" name="recoveryKey" ref={recoveryRef} type="hidden" />
       <input name="restaurantId" type="hidden" value={restaurant.id} />
       <input name="restaurantSlug" type="hidden" value={restaurant.slug} />
-      <input name="orderType" type="hidden" value={orderType} />
+      <input name="orderType" type="hidden" value={table ? "table" : orderType} />
+      {table ? <>
+        <input name="tableId" type="hidden" value={table.id} />
+        <input name="tableCode" type="hidden" value={table.code} />
+      </> : null}
       <input name="deliveryCity" type="hidden" value={restaurant.city} />
       <input name="paymentMethod" type="hidden" value={effectivePaymentMethod} />
       <input name="notes" type="hidden" value={notes} />
@@ -1509,6 +1597,13 @@ function PublicOrderPanel({
       <div className="public-checkout-scroll" ref={checkoutScrollRef}>
       {!compact ? <h2 className="text-2xl font-semibold">Tu pedido</h2> : null}
       {orderError ? <div className="mb-3"><OrderErrorMessage error={orderError} /></div> : null}
+
+      {activeStep === "fulfillment" ? (
+        <section aria-label="Productos en tu carrito" className="mb-4 space-y-2">
+          <h3 className="text-lg font-bold">Productos en tu carrito</h3>
+          <CheckoutCartItems cart={cart} changeQuantity={changeQuantity} currency={settings?.currency} disabled={isSubmitting} />
+        </section>
+      ) : null}
 
       <div className="public-checkout-progress rounded-[1.35rem] bg-[var(--primary-light)] p-2">
         <div className="flex items-center justify-between gap-3 px-2 py-2">
@@ -1525,6 +1620,7 @@ function PublicOrderPanel({
                 "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-black transition",
                 index === activeStepIndex ? "bg-[var(--primary)] text-[var(--color-on-primary)]" : index < activeStepIndex ? "bg-[var(--surface)] text-[var(--primary)]" : "bg-[var(--color-card-muted)] text-[var(--muted)]",
               )}
+              aria-current={index === activeStepIndex ? "step" : undefined}
               key={step.key}
               onClick={() => goToStep(step.key)}
               type="button"
@@ -1539,6 +1635,9 @@ function PublicOrderPanel({
       {formError ? <div role="alert" className="workspace-inline-feedback mt-3 rounded-2xl bg-[var(--color-danger-soft)] p-3 text-sm font-bold text-[var(--color-danger-strong)]">{formError}</div> : null}
 
       <section className={cn("mt-4 space-y-4", activeStep === "fulfillment" ? "block" : "hidden")}>
+        {table ? (
+          <StepIntro icon={<Store className="h-5 w-5" />} title={table.name} description={qrAvailable ? "Paga con QR bancario para enviar tu pedido a cocina. Para pedir en efectivo, llama al mesero." : "El cobro QR no está disponible. Llama al mesero para hacer tu pedido."} />
+        ) : <>
         {businessStatus.hasSchedule && !businessStatus.isOpen ? (
           <div className="rounded-[1.35rem] border border-[var(--color-warning-strong)]/20 bg-[var(--color-warning-soft)] p-4 text-[var(--color-warning-strong)]">
             <div className="flex gap-3">
@@ -1573,15 +1672,16 @@ function PublicOrderPanel({
           </label>
           <p className="mt-2 text-xs font-semibold text-[var(--muted)]">{effectivePaymentMethod === "qr" ? "El pago se confirma ahora; cocina empieza a partir de esta hora, con caja abierta. La entrega será después del tiempo de preparación y traslado." : "La hora debe estar dentro del horario configurado del restaurante."}</p>
         </div>
+        </>}
       </section>
 
       <section className={cn("mt-4 space-y-3", activeStep === "customer" ? "block" : "hidden")}>
         <StepIntro
           icon={<UserRound className="h-5 w-5" />}
-          title={customerAccount.profile ? "Datos listos" : "Datos del cliente"}
-          description={customerAccount.profile ? "Usaremos tu perfil y direccion guardada en Mi Yopido." : orderType === "delivery" ? "Para envio necesitamos nombre, WhatsApp y direccion." : "Para recojo bastan tus datos principales."}
+          title={!table && customerAccount.profile ? "Datos listos" : "Datos del cliente"}
+          description={table ? "Escribe tu nombre y WhatsApp para identificar el pedido de mesa." : customerAccount.profile ? "Usaremos tu perfil y direccion guardada en Mi Yopido." : orderType === "delivery" ? "Para envio necesitamos nombre, WhatsApp y direccion." : "Para recojo bastan tus datos principales."}
         />
-        {customerAccount.profile ? (
+        {!table && customerAccount.profile ? (
           <>
             <input name="customerName" type="hidden" value={customerName} />
             <input name="customerPhone" type="hidden" value={customerPhone} />
@@ -1749,14 +1849,14 @@ function PublicOrderPanel({
           <Input className="mt-2" name="customerName" onChange={(event) => setCustomerName(event.target.value)} value={customerName} />
         </label>
         <label className="block text-sm font-black">
-          WhatsApp {orderType === "delivery" ? <span className="text-[var(--danger)]">*</span> : null}
+          WhatsApp {table || orderType === "delivery" ? <span className="text-[var(--danger)]">*</span> : null}
           <Input className="mt-2" name="customerPhone" onChange={(event) => setCustomerPhone(event.target.value)} type="tel" value={customerPhone} />
         </label>
         <label className="block text-sm font-black">
           Correo electronico
           <Input className="mt-2" name="customerEmail" onChange={(event) => setCustomerEmail(event.target.value)} type="email" value={customerEmail} />
         </label>
-        <div className={cn(orderType === "delivery" ? "space-y-3" : "hidden")}>
+        {!table ? <div className={cn(orderType === "delivery" ? "space-y-3" : "hidden")}>
           <label className="block text-sm font-black">
             Direccion de entrega
             <Input className="mt-2" name="customerAddress" onChange={(event) => setCustomerAddress(event.target.value)} value={customerAddress} />
@@ -1787,10 +1887,10 @@ function PublicOrderPanel({
               Ciudad de entrega: <strong className="text-[var(--text)]">{restaurant.city}</strong>
             </div>
           ) : null}
-        </div>
+        </div> : null}
           </>
         )}
-        <div className={cn(orderType === "pickup" && (restaurant.mapsUrl || restaurant.address) ? "rounded-2xl bg-[var(--primary-light)]/55 p-3 text-sm font-semibold text-[var(--muted)]" : "hidden")}>
+        <div className={cn(!table && orderType === "pickup" && (restaurant.mapsUrl || restaurant.address) ? "rounded-2xl bg-[var(--primary-light)]/55 p-3 text-sm font-semibold text-[var(--muted)]" : "hidden")}>
           <p className="font-black text-[var(--text)]">Recojo en local</p>
           <p className="mt-1">{restaurant.address || "El restaurante confirmara la direccion."}</p>
           {restaurant.addressReference ? <p className="mt-1">{restaurant.addressReference}</p> : null}
@@ -1826,7 +1926,7 @@ function PublicOrderPanel({
       <section className={cn("mt-4 space-y-3", activeStep === "payment" ? "block" : "hidden")}>
         <StepIntro icon={<CreditCard className="h-5 w-5" />} title="Forma de pago" description={useDynamicQr ? "Al confirmar crearemos un QR exclusivo para este pedido. El banco verifica el pago automáticamente." : "Esta sucursal aún no tiene habilitado el cobro QR dinámico. Puedes elegir efectivo si está disponible."} />
         <div className="grid gap-3 sm:grid-cols-2">
-          <ChoiceCard active={effectivePaymentMethod === "cash"} disabled={orderType === "delivery" && deliveryPolicy.requiresQrPrepayment} icon={<CreditCard className="h-5 w-5" />} label="Efectivo" onClick={() => setPaymentMethod("cash")} text={deliveryPolicy.requiresQrPrepayment ? "No disponible por distancia." : "Caja validara el cobro antes de preparar."} />
+          {!table ? <ChoiceCard active={effectivePaymentMethod === "cash"} disabled={orderType === "delivery" && deliveryPolicy.requiresQrPrepayment} icon={<CreditCard className="h-5 w-5" />} label="Efectivo" onClick={() => setPaymentMethod("cash")} text={deliveryPolicy.requiresQrPrepayment ? "No disponible por distancia." : "Caja validara el cobro antes de preparar."} /> : null}
           <ChoiceCard active={effectivePaymentMethod === "qr"} disabled={!qrAvailable} icon={<ReceiptText className="h-5 w-5" />} label="Pago QR" onClick={() => setPaymentMethod("qr")} text={qrAvailable ? "QR activo para esta sucursal." : "Sin QR configurado."} />
         </div>
         <p className="rounded-2xl bg-[var(--color-card-muted)] p-3 text-sm leading-6 text-[var(--muted)]">
@@ -1836,43 +1936,9 @@ function PublicOrderPanel({
 
       <section className={cn("public-checkout-ticket mt-4 space-y-3", activeStep === "review" ? "block" : "hidden")}>
         <div className="public-ticket-heading"><ReceiptText aria-hidden="true" className="h-6 w-6" /><p>{restaurant.name}</p><h3>Resumen de tu pedido</h3><span>Revisa los datos antes de continuar. Aún no es un comprobante de pago.</span></div>
-        <div className="space-y-2">
-          {cart.length ? (
-            cart.map((item) => (
-              <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-3 rounded-[1.25rem] bg-[var(--surface)] p-3 shadow-sm ring-1 ring-[var(--border)]" key={item.cartId}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img alt={item.name} className="h-[72px] w-[72px] rounded-[1rem] object-cover" src={item.imageUrl || defaultImage} />
-                <div className="min-w-0">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-black">{item.name}</p>
-                      {item.notes ? <p className="line-clamp-2 text-xs font-semibold text-[var(--muted)]">{item.notes}</p> : null}
-                      <p className="text-xs font-semibold text-[var(--muted)]">{formatMoney(item.price, settings?.currency)} c/u</p>
-                    </div>
-                    <strong className="shrink-0 text-sm">{formatMoney(item.price * item.quantity, settings?.currency)}</strong>
-                  </div>
-                  <div className="mt-3 inline-flex overflow-hidden rounded-full border border-[var(--border)] bg-[var(--surface)]">
-                    <button aria-label={`Quitar una unidad de ${item.name}`} className="grid h-9 w-10 place-items-center" onClick={() => changeQuantity(item.cartId, -1)} type="button">
-                      <Minus className="h-4 w-4" />
-                    </button>
-                    <span className="grid h-9 w-10 place-items-center border-x border-[var(--border)] text-sm font-black">{item.quantity}</span>
-                    <button aria-label={`Agregar una unidad de ${item.name}`} className="grid h-9 w-10 place-items-center" onClick={() => changeQuantity(item.cartId, 1)} type="button">
-                      <Plus className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))
-          ) : (
-            <div className="rounded-[1.25rem] bg-[var(--color-surface)] p-5 text-center ring-1 ring-[var(--border)]">
-                <IllustrationAsset className="mx-auto max-w-[170px]" name="emptyCart" sizes="170px" />
-                <p className="mt-3 text-sm font-black text-[var(--primary)]">No agregaste productos todavia</p>
-                <p className="mt-1 text-xs font-semibold text-[var(--muted)]">Agrega productos del menu para continuar.</p>
-              </div>
-          )}
-        </div>
+        <CheckoutCartItems cart={cart} changeQuantity={changeQuantity} currency={settings?.currency} disabled={isSubmitting} />
         <div className="grid gap-2 rounded-[1.25rem] bg-[var(--color-surface)] p-4 text-sm ring-1 ring-[var(--border)]">
-          <ReviewLine label="Modalidad" value={orderType === "delivery" ? "Envio a domicilio" : "Recojo en local"} />
+          <ReviewLine label="Modalidad" value={table?.name ?? (orderType === "delivery" ? "Envio a domicilio" : "Recojo en local")} />
           <ReviewLine label={fulfillmentMode === "scheduled" && effectivePaymentMethod === "qr" ? "Inicio de preparación" : "Horario"} value={fulfillmentMode === "scheduled" ? requestedFulfillmentAt.replace("T", " ") : "Ahora mismo"} />
           <ReviewLine label="Cliente" value={customerName || "Sin nombre"} />
           {orderType === "delivery" ? <ReviewLine label="Direccion" value={customerAddress || "Sin direccion"} /> : null}
@@ -1903,7 +1969,7 @@ function PublicOrderPanel({
           Volver
         </Button>
         {activeStep === "review" ? (
-          <Button key="submit-order" className={cn("min-h-14 w-full overflow-hidden rounded-[1.25rem] bg-[var(--accent)] text-base text-[var(--primary)] shadow-[var(--shadow-glow)] transition-all hover:bg-[#d9ff22]", isSubmitting && "justify-center bg-[var(--color-success)] text-white")} disabled={!cart.length || isSubmitting} type="submit">
+          <Button key="submit-order" className={cn("min-h-14 w-full overflow-hidden rounded-[1.25rem] bg-[var(--accent)] text-base text-[var(--primary)] shadow-[var(--shadow-glow)] transition-all hover:bg-[#d9ff22]", isSubmitting && "justify-center bg-[var(--color-success)] text-white")} disabled={!cart.length || isSubmitting || Boolean(table && !qrAvailable)} type="submit">
             {isSubmitting ? (
               <span className="inline-flex items-center gap-3">
                 <span className="relative grid h-8 w-8 place-items-center rounded-full border-2 border-[var(--surface)]/40">
@@ -1923,13 +1989,55 @@ function PublicOrderPanel({
             )}
           </Button>
         ) : (
-          <Button key={`continue-${activeStep}`} className="min-h-14 w-full rounded-[1.25rem] bg-[var(--accent)] text-base text-[var(--primary)] shadow-[var(--shadow-glow)] hover:bg-[#d9ff22]" disabled={!cart.length} onClick={goNext} type="button">
+          <Button key={`continue-${activeStep}`} className="min-h-14 w-full rounded-[1.25rem] bg-[var(--accent)] text-base text-[var(--primary)] shadow-[var(--shadow-glow)] hover:bg-[#d9ff22]" disabled={!cart.length || Boolean(table && !qrAvailable)} onClick={goNext} type="button">
             Continuar
             <ArrowRight className="h-5 w-5" />
           </Button>
         )}
       </div>
     </form>
+  );
+}
+
+function CheckoutCartItems({ cart, currency, changeQuantity, disabled }: {
+  cart: CartItem[];
+  currency?: RestaurantSettings["currency"];
+  changeQuantity: (cartId: string, delta: number | "remove") => void;
+  disabled: boolean;
+}) {
+  return (
+    <div className="space-y-2">
+      {cart.map((item) => (
+        <div className="grid grid-cols-[48px_minmax(0,1fr)] gap-2 rounded-xl bg-[var(--surface)] p-2 ring-1 ring-[var(--border)] sm:grid-cols-[64px_minmax(0,1fr)] sm:gap-3" key={item.cartId}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img alt="" className="aspect-square w-full rounded-lg object-cover" src={item.imageUrl || defaultImage} />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-start justify-between gap-1">
+              <div className="min-w-0">
+                <p className="break-words text-sm font-bold">{item.name}</p>
+                {item.notes ? <p className="line-clamp-2 text-xs text-[var(--muted)]">{item.notes}</p> : null}
+                <p className="text-xs text-[var(--muted)]">{formatMoney(item.price, currency)} c/u</p>
+              </div>
+              <strong className="text-sm">{formatMoney(item.price * item.quantity, currency)}</strong>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-1">
+              <div className="inline-flex items-center rounded-full border border-[var(--border)]">
+                <button aria-label={`Quitar una unidad de ${item.name}`} className="grid h-11 w-11 place-items-center rounded-l-full hover:bg-[var(--color-card-muted)] disabled:opacity-50" disabled={disabled} onClick={() => changeQuantity(item.cartId, -1)} type="button">
+                  <Minus className="h-4 w-4" />
+                </button>
+                <span aria-live="polite" className="grid h-11 min-w-7 place-items-center border-x border-[var(--border)] px-1 text-sm font-bold">{item.quantity}</span>
+                <button aria-label={`Agregar una unidad de ${item.name}`} className="grid h-11 w-11 place-items-center rounded-r-full hover:bg-[var(--color-card-muted)] disabled:opacity-50" disabled={disabled} onClick={() => changeQuantity(item.cartId, 1)} type="button">
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
+              <button aria-label={`Eliminar ${item.name} del carrito`} className="grid h-11 w-11 place-items-center rounded-full text-[var(--color-danger-strong)] hover:bg-[var(--color-danger-soft)] disabled:opacity-50" disabled={disabled} onClick={() => changeQuantity(item.cartId, "remove")} type="button">
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 

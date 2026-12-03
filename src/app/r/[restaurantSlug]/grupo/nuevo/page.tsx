@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 import { UsersRound } from "lucide-react";
 import { createGroupOrderSessionAction } from "@/app/r/actions";
-import { RestaurantThemeProvider } from "@/components/restaurant/RestaurantThemeProvider";
+import { BrasaOrderSurface } from "@/components/public-menu/BrasaOrderLayout";
+import { presentBrasaRestaurant } from "@/lib/utils/brasa-demo";
+import { readBrasaTheme } from "@/lib/utils/brasa-theme.server";
 import { buttonClasses } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -23,18 +25,20 @@ export default async function NewGroupOrderPage({
   searchParams,
 }: {
   params: Promise<{ restaurantSlug: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; estilo?: string }>;
 }) {
-  const [{ restaurantSlug }, { error }] = await Promise.all([params, searchParams]);
+  const [{ restaurantSlug }, { error, estilo }] = await Promise.all([params, searchParams]);
   const restaurant = await restaurantService.getPublicBySlug(restaurantSlug);
 
   if (!restaurant) {
     notFound();
   }
 
+  const theme = await readBrasaTheme(restaurant.slug, estilo);
+  const displayRestaurant = presentBrasaRestaurant(restaurant);
   return (
-    <RestaurantThemeProvider>
-      <main className="min-h-screen bg-[linear-gradient(180deg,var(--color-surface)_0%,var(--background)_55%,var(--color-surface)_100%)] px-4 py-6 text-[var(--text)]">
+    <BrasaOrderSurface theme={theme}>
+      <main data-legal-footer-surface="soft" className="min-h-screen bg-[linear-gradient(180deg,var(--color-surface)_0%,var(--background)_55%,var(--color-surface)_100%)] px-4 py-6 text-[var(--text)]">
         <div className="mx-auto max-w-2xl space-y-5">
           <a className="inline-flex items-center text-sm font-black text-[var(--primary)]" href={publicRestaurantPath(restaurant.slug)}>
             Volver al menu
@@ -44,7 +48,7 @@ export default async function NewGroupOrderPage({
               <UsersRound className="h-6 w-6" />
             </span>
             <div>
-              <p className="text-sm font-black uppercase text-[var(--primary)]">{restaurant.name}</p>
+              <p className="text-sm font-black uppercase text-[var(--primary)]">{displayRestaurant.name}</p>
               <h1 className="mt-1 text-3xl font-black leading-tight sm:text-4xl">Crear Yopido Grupal</h1>
               <p className="mt-2 text-sm font-semibold leading-6 text-[var(--muted)]">
                 Comparte el enlace y cada persona paga su parte directamente a cada local. Al cerrar entran solo las partes pagadas o asumidas en efectivo.
@@ -74,6 +78,6 @@ export default async function NewGroupOrderPage({
           </Card>
         </div>
       </main>
-    </RestaurantThemeProvider>
+    </BrasaOrderSurface>
   );
 }

@@ -11,6 +11,8 @@ import { restaurantService } from "@/lib/services/restaurant.service";
 import { bankOrderPaymentService } from "@/lib/services/bank-qr.service";
 import { absoluteUrl } from "@/lib/seo/site-url";
 import { settingsService } from "@/lib/services/settings.service";
+import { brasaDemoSlug, presentBrasaProducts, presentBrasaRestaurant } from "@/lib/utils/brasa-demo";
+import { readBrasaTheme } from "@/lib/utils/brasa-theme.server";
 import { publicRestaurantPath } from "@/lib/utils/public-routes";
 import type { ProductConfiguration } from "@/types/product.types";
 import type { ProductStockAvailability } from "@/types/product.types";
@@ -73,7 +75,7 @@ export async function generateMetadata({
     };
   }
 
-  const { restaurant } = pageData;
+  const restaurant = presentBrasaRestaurant(pageData.restaurant);
   const path = publicRestaurantPath(restaurant.slug);
   const title = `${restaurant.name} - Pedidos online`;
   const description = restaurant.description || `Haz tu pedido online en ${restaurant.name}${restaurant.city ? `, ${restaurant.city}` : ""}.`;
@@ -107,9 +109,9 @@ export default async function RestaurantPublicPage({
   searchParams,
 }: {
   params: Promise<{ restaurantSlug: string }>;
-  searchParams: Promise<{ error?: string; pedido?: string }>;
+  searchParams: Promise<{ error?: string; pedido?: string; estilo?: string }>;
 }) {
-  const [{ restaurantSlug }, { error, pedido }] = await Promise.all([params, searchParams]);
+  const [{ restaurantSlug }, { error, pedido, estilo }] = await Promise.all([params, searchParams]);
   const pageData = await getPublicRestaurantPageData(restaurantSlug);
 
   if (!pageData) {
@@ -117,11 +119,13 @@ export default async function RestaurantPublicPage({
   }
 
   const { restaurant, settings, businessHours, categories, products, stockAvailability, configuration, announcements, deliveryZones } = pageData;
+  const isBrasaDemo = restaurant.slug === brasaDemoSlug;
+  const demoTheme = await readBrasaTheme(restaurant.slug, estilo);
   publicDirectoryService.recordVisit(restaurant.id).catch(() => null);
 
   return (
     <RestaurantThemeProvider>
-      <PublicRestaurantOrderClient dynamicQrAvailable={pageData.dynamicQrAvailable} announcements={announcements} businessHours={businessHours} categories={categories} configuration={configuration} deliveryZones={deliveryZones} initialOrderOpen={pedido === "1" || Boolean(error)} orderError={error} products={products} restaurant={restaurant} settings={settings} stockAvailability={stockAvailability} />
+      <PublicRestaurantOrderClient dynamicQrAvailable={pageData.dynamicQrAvailable} initialDemoTheme={demoTheme} announcements={announcements} businessHours={businessHours} categories={categories} configuration={configuration} deliveryZones={deliveryZones} initialOrderOpen={pedido === "1" || Boolean(error)} orderError={error} products={isBrasaDemo ? presentBrasaProducts(products) : products} restaurant={presentBrasaRestaurant(restaurant)} settings={settings} stockAvailability={stockAvailability} />
     </RestaurantThemeProvider>
   );
 }

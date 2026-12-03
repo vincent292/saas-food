@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { publicRestaurantPath } from "@/lib/utils/public-routes";
-import { RestaurantLayout } from "@/components/layout/RestaurantLayout";
+import { BrasaOrderLayout } from "@/components/public-menu/BrasaOrderLayout";
 import { OrderTrackingLiveRefresh } from "@/components/orders/OrderTrackingLiveRefresh";
 import { BankOrderPaymentCard } from "@/components/orders/BankOrderPaymentCard";
 import { RememberOrderRecovery } from "@/components/orders/RememberOrderRecovery";
@@ -55,7 +55,7 @@ export default async function TrackingPage({
   const trackingOrder = { ...order, bankPaymentRequired: recovery?.data?.bank_payment_required, bankAutoAccept: recovery?.data?.bank_auto_accept };
 
   return (
-    <RestaurantLayout restaurant={restaurant} showCart={false} showMobileNav={false}>
+    <BrasaOrderLayout restaurant={restaurant}>
       <ClearCartOnOrderSuccess enabled={Boolean(token)} restaurantSlug={restaurantSlug} />
       <RememberOrderRecovery requestId={recovery?.data?.public_request_id} terminal={["delivered", "cancelled"].includes(order.status)} />
       {order.orderType === "table" && tablePending && !trackingOrder.bankPaymentRequired ? <TablePaymentNotice orderNumber={order.orderNumber} /> : null}
@@ -133,7 +133,7 @@ export default async function TrackingPage({
           </Card>
         </aside>
       </main>
-    </RestaurantLayout>
+    </BrasaOrderLayout>
   );
 }
 

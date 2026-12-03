@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { Search } from "lucide-react";
 import { trackPublicOrderAction } from "@/app/r/actions";
-import { RestaurantLayout } from "@/components/layout/RestaurantLayout";
+import { BrasaOrderLayout } from "@/components/public-menu/BrasaOrderLayout";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -24,7 +24,7 @@ export default async function PublicTrackingLookupPage({
   }
 
   return (
-    <RestaurantLayout restaurant={restaurant} showCart={false} showMobileNav={false}>
+    <BrasaOrderLayout restaurant={restaurant}>
       <main className="mx-auto max-w-5xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
         <div className="grid gap-6 lg:grid-cols-[1fr_320px] lg:items-start">
           <div>
@@ -62,6 +62,6 @@ export default async function PublicTrackingLookupPage({
           </Card>
         </div>
       </main>
-    </RestaurantLayout>
+    </BrasaOrderLayout>
   );
 }

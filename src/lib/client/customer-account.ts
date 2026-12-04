@@ -75,6 +75,19 @@ async function accessToken() {
   return data.session?.access_token ?? "";
 }
 
+export async function claimRecoveredCustomerOrder(orderId: string, recoveryKey: string) {
+  const token = await accessToken();
+  if (!token) return;
+  const response = await fetch("/api/mobile/customers/orders/claim", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ orders: [{ orderId, recoveryKey }] }),
+  });
+  if (!response.ok) await parseApiError(response);
+  const { claimed } = await response.json() as { claimed: number };
+  if (claimed) notifyCustomerAccountChanged();
+}
+
 async function parseApiError(response: Response) {
   const body = await response.json().catch(() => null);
   const error = typeof body?.error === "string" ? body.error : "customer-api-failed";

@@ -11,11 +11,14 @@ const hiddenPrefixes = ["/admin", "/dueno", "/cocina", "/caja", "/delivery", "/a
 const hiddenPublicRoutePatterns = [/^\/[^/]+\/grupo(?:\/|$)/, /^\/[^/]+\/pago(?:\/|$)/, /^\/[^/]+\/mesa(?:\/|$)/];
 
 function shouldHide(pathname: string) {
-  return hiddenPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)) || hiddenPublicRoutePatterns.some((pattern) => pattern.test(pathname));
+  return (
+    hiddenPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)) ||
+    hiddenPublicRoutePatterns.some((pattern) => pattern.test(pathname))
+  );
 }
 
 const itemClassName =
-  "flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[1rem] px-2 text-[11px] font-black text-[var(--color-secondary-text)] transition active:scale-95";
+  "flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[var(--radius-control)] px-2 py-1 text-xs font-medium text-[var(--muted)] transition-colors duration-150 active:scale-[0.97]";
 
 export function PublicBottomNavigation() {
   const pathname = usePathname();
@@ -36,25 +39,25 @@ export function PublicBottomNavigation() {
 
   return (
     <>
-      <div className="public-bottom-navigation-spacer h-[calc(4.75rem+env(safe-area-inset-bottom))] shrink-0 sm:hidden" aria-hidden="true" />
+      <div className="public-bottom-navigation-spacer h-[calc(4.5rem+env(safe-area-inset-bottom))] shrink-0 sm:hidden" aria-hidden="true" />
       <nav
-        className="public-bottom-navigation public-brand-theme fixed inset-x-0 bottom-0 z-[70] border-t border-[var(--border)] bg-[var(--surface)] px-2 pb-[calc(0.45rem+env(safe-area-inset-bottom))] pt-2 shadow-[0_-18px_44px_rgb(8_36_65_/_0.16)] sm:hidden"
-        aria-label="Navegacion publica"
+        className="public-bottom-navigation public-brand-theme fixed inset-x-0 bottom-0 z-[70] border-t border-[var(--border)] bg-[var(--color-card-elevated)] px-2 pb-[calc(0.45rem+env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-8px_24px_-8px_rgb(11_31_54_/_0.12)] backdrop-blur-md sm:hidden"
+        aria-label="Navegación pública"
       >
         <div className="mx-auto flex max-w-md items-center gap-1">
-          <Link className={cn(itemClassName, pathname === "/" && "bg-[var(--primary-light)] text-[var(--primary)]")} href="/">
-            <Home className="h-5 w-5" />
+          <Link className={cn(itemClassName, pathname === "/" && "bg-[var(--primary-light)] font-semibold text-[var(--primary)]")} href="/">
+            <Home className="h-[18px] w-[18px]" />
             Inicio
           </Link>
           <button className={itemClassName} onClick={openSearch} type="button">
-            <Search className="h-5 w-5" />
+            <Search className="h-[18px] w-[18px]" />
             Buscar
           </button>
           <PublicCustomerAccountButton
             buttonClassName={itemClassName}
             buttonContent={
               <>
-                <ReceiptText className="h-5 w-5" />
+                <ReceiptText className="h-[18px] w-[18px]" />
                 Pedidos
               </>
             }
@@ -65,7 +68,7 @@ export function PublicBottomNavigation() {
             buttonClassName={itemClassName}
             buttonContent={
               <>
-                <UserRound className="h-5 w-5" />
+                <UserRound className="h-[18px] w-[18px]" />
                 Perfil
               </>
             }

@@ -32,6 +32,8 @@ export type WhatsAppCrmOrderSummary = {
   orderNumber: string;
   status: string;
   paymentStatus: string;
+  paymentMethod: string;
+  bankPaymentRequired: boolean;
   total: number;
   origin: string;
   createdAt: string;

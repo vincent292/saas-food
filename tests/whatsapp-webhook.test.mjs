@@ -75,7 +75,7 @@ test("WhatsApp checkout can reuse recent customer delivery addresses", async () 
   assert.match(source, /Para usar una, responde Direccion: 1 o solo 1/);
   assert.match(source, /parseSavedDeliveryAddressSelection/);
   assert.match(source, /applySavedDeliveryAddressShortcut/);
-  assert.match(source, /customer_name: draft\.customer_name \?\? profile\.customerName/);
+  assert.match(source, /customer_name: normalizeCheckoutCustomerName\(draft\.customer_name\) \?\? profile\.customerName/);
   assert.match(source, /customer_address: savedAddress\.address/);
   assert.match(source, /delivery_latitude: savedAddress\.latitude/);
   assert.match(source, /await continueAfterCompactCheckout\(supabase, row, conversation, updated, true\)/);
@@ -118,23 +118,24 @@ test("WhatsApp QR receipts prefer Cloudflare R2 private storage with Supabase fa
 });
 
 test("WhatsApp checkout migration and private receipt route are present", async () => {
-  const [migration, whatsappRoute, privateRoute] = await Promise.all([
+  const [migration, whatsappRoute, privateRoute, privateFileAccess] = await Promise.all([
     readFile(migrationPath, "utf8"),
     readFile(whatsappReceiptRoutePath, "utf8"),
     readFile(privateReceiptRoutePath, "utf8"),
+    readFile(new URL("../src/lib/services/private-file-access.service.ts", import.meta.url), "utf8"),
   ]);
 
   assert.match(migration, /add column if not exists checkout_step/);
   assert.match(migration, /add column if not exists pending_item jsonb/);
   assert.match(migration, /'whatsapp-payment-receipts'/);
   assert.match(migration, /false,\s*5242880/);
-  assert.match(whatsappRoute, /global_role === "superadmin"/);
-  assert.match(whatsappRoute, /restaurant_memberships/);
+  assert.match(whatsappRoute, /canReadPrivateFile\(admin, user.id, path, "whatsapp-receipts"\)/);
+  assert.match(privateFileAccess, /global_role === "superadmin"/);
+  assert.match(privateFileAccess, /restaurant_memberships/);
   assert.match(whatsappRoute, /createSignedUrl/);
   assert.match(privateRoute, /getPrivateFileSignedUrl\(path, \{/);
   assert.match(privateRoute, /downloadFileName/);
-  assert.match(privateRoute, /canReadRestaurantStorage/);
-  assert.match(privateRoute, /restaurant_memberships/);
+  assert.match(privateRoute, /canReadPrivateFile\(admin, user.id, path, "private"\)/);
   assert.match(privateRoute, /Cache-Control/);
 });
 

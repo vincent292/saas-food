@@ -85,39 +85,39 @@ export function KitchenBoardClient({
       <div className={cn("mx-auto space-y-6", focusMode ? "max-w-none" : "max-w-7xl")}>
         <section className={cn("flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between", focusMode && "hidden")}>
           <div>
-            <p className="text-xs font-black uppercase tracking-[0.18em] text-[var(--primary)]">Cocina</p>
-            <h1 className="text-3xl font-bold text-[var(--text)]">{restaurant.name}</h1>
+            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">Cocina · KDS</p>
+            <h1 className="mt-0.5 text-2xl font-semibold tracking-[-0.025em] text-[var(--text)]">{restaurant.name}</h1>
             <p className="mt-1 max-w-3xl text-sm text-[var(--muted)]">Recibe pedidos con sonido y amplía el tiempo si necesitas más preparación. Caja o despacho marcan listo y entregado.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {!focusMode ? <KitchenSoundControl restaurantId={restaurant.id} /> : null}
             <button
-              className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[var(--primary)] px-4 text-sm font-black text-[var(--color-on-primary)] shadow-sm"
+              className="inline-flex min-h-9 items-center gap-2 rounded-[var(--radius-control)] bg-[var(--primary)] px-3.5 text-xs font-medium text-[var(--color-on-primary)] transition hover:bg-[var(--primary-dark)]"
               onClick={() => {
                 setActiveView("operacion");
                 setFocusMode(true);
               }}
               type="button"
             >
-              <Maximize2 className="h-4 w-4" />
+              <Maximize2 className="h-3.5 w-3.5" />
               Pantalla grande
             </button>
-            <div className="flex items-center gap-2 rounded-full bg-[var(--surface)] px-4 py-2 text-sm font-black text-[var(--muted)] shadow-sm">
-              <RefreshCw className="h-4 w-4 text-[var(--primary)]" />
+            <div className="inline-flex min-h-9 items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--color-secondary-text)]">
+              <RefreshCw className="h-3.5 w-3.5 text-[var(--color-success)]" />
               En vivo
             </div>
           </div>
         </section>
 
         {focusMode ? (
-          <section className="flex items-center justify-between gap-3 rounded-[1.25rem] border border-[var(--border)] bg-[var(--surface)] p-3 shadow-sm">
+          <section className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 shadow-[var(--shadow-card)]">
             <div className="min-w-0">
-              <p className="text-xs font-black uppercase tracking-[0.16em] text-[var(--primary)]">Cocina en pantalla grande</p>
-              <p className="truncate text-lg font-black text-[var(--text)]">{restaurant.name}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">Cocina en pantalla grande</p>
+              <p className="truncate text-base font-semibold text-[var(--text)]">{restaurant.name}</p>
             </div>
             <KitchenSoundControl restaurantId={restaurant.id} />
-            <button className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-[var(--border)] px-4 text-sm font-black text-[var(--text)]" onClick={() => setFocusMode(false)} type="button">
-              <Minimize2 className="h-4 w-4" />
+            <button className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--color-surface)]" onClick={() => setFocusMode(false)} type="button">
+              <Minimize2 className="h-3.5 w-3.5" />
               Salir
             </button>
           </section>

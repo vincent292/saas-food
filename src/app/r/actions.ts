@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getTableByAccessKey } from "@/lib/services/table-service.service";
 import { announcementService } from "@/lib/services/announcement.service";
 import { sendRestaurantNewOrderPush } from "@/lib/services/mobile-push.service";
 import { deliveryRateService } from "@/lib/services/delivery-rate.service";
@@ -56,7 +57,7 @@ const orderSchema = z.object({
   restaurantId: z.string().uuid(),
   restaurantSlug: z.string().min(1),
   tableId: z.string().uuid().optional(),
-  tableCode: z.string().optional(),
+  tableCode: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   customerName: z.string().min(1),
   customerPhone: z.string().optional(),
   customerEmail: z.string().email().optional().or(z.literal("")),
@@ -75,13 +76,6 @@ const orderSchema = z.object({
   paymentMethod: z.enum(["cash", "qr", "bank_transfer", "card"]),
   notes: z.string().optional(),
   cart: z.array(cartItemSchema).min(1),
-});
-
-const trackingLookupSchema = z.object({
-  restaurantId: z.string().uuid(),
-  restaurantSlug: z.string().min(1),
-  orderNumber: z.string().min(3),
-  customerPhone: z.string().min(4),
 });
 
 const groupCollectModeSchema = z.enum(["host_collects", "restaurant_collects", "internal_cash"]);
@@ -174,11 +168,6 @@ const submitGroupOrderSessionSchema = z.object({
   paymentMethod: z.enum(["cash", "qr", "bank_transfer", "card"]).default("cash"),
   riderFee: z.coerce.number().nonnegative().max(500).optional(),
 });
-
-type TrackingLookupPayload = {
-  id?: string;
-  tracking_token?: string;
-};
 
 type PublicOrderSettings = {
   currency: string;
@@ -358,6 +347,7 @@ async function validatePublicRestaurant(supabase: Awaited<ReturnType<typeof crea
     .eq("id", restaurantId)
     .eq("slug", restaurantSlug)
     .eq("status", "active")
+    .eq("is_public", true)
     .is("deleted_at", null)
     .maybeSingle();
 
@@ -385,21 +375,8 @@ async function listPublicDeliveryZones(supabase: Awaited<ReturnType<typeof creat
   }));
 }
 
-async function validatePublicTable(supabase: Awaited<ReturnType<typeof createClient>>, restaurantId: string, tableId?: string, tableCode?: string) {
-  if (!tableId || !tableCode) {
-    return false;
-  }
-
-  const { data } = await supabase
-    .from("tables")
-    .select("id")
-    .eq("id", tableId)
-    .eq("restaurant_id", restaurantId)
-    .eq("code", tableCode.trim().toUpperCase())
-    .eq("is_active", true)
-    .maybeSingle();
-
-  return Boolean(data);
+async function validatePublicTable(restaurantId: string, tableId?: string, tableCode?: string) {
+  return Boolean(tableId && await getTableByAccessKey(restaurantId, tableCode, tableId));
 }
 
 async function getPublicRestaurantBusinessType(supabase: Awaited<ReturnType<typeof createClient>>, restaurantId: string): Promise<BusinessType> {
@@ -606,7 +583,7 @@ export async function createPublicOrderAction(formData: FormData) {
 
   if (parsed.data.orderType === "table") {
     if (parsed.data.paymentMethod !== "qr") redirect(`${failPath}?error=table-qr-required`);
-    const validTable = await validatePublicTable(supabase, parsed.data.restaurantId, parsed.data.tableId, parsed.data.tableCode);
+    const validTable = await validatePublicTable(parsed.data.restaurantId, parsed.data.tableId, parsed.data.tableCode);
     if (!validTable) {
       redirect(`${failPath}?error=invalid-table`);
     }
@@ -839,30 +816,24 @@ export async function createPublicOrderAction(formData: FormData) {
 }
 
 export async function trackPublicOrderAction(formData: FormData) {
-  const parsed = trackingLookupSchema.safeParse({
-    restaurantId: formData.get("restaurantId"),
-    restaurantSlug: formData.get("restaurantSlug"),
-    orderNumber: formData.get("orderNumber"),
-    customerPhone: formData.get("customerPhone"),
-  });
+  const slug = z.string().regex(/^[a-z0-9-]{1,150}$/).safeParse(formData.get("restaurantSlug"));
+  if (!slug.success) redirect("/");
+  const failure = `${publicRestaurantPath(slug.data, "seguimiento")}?error=invalid`;
+  const link = z.string().trim().max(600).safeParse(formData.get("trackingLink"));
+  if (!link.success) redirect(failure);
 
-  if (!parsed.success) {
-    redirect(`${publicRestaurantPath(String(formData.get("restaurantSlug") || ""), "seguimiento")}?error=invalid`);
+  let url: URL;
+  try {
+    url = new URL(link.data, "https://www.yopido.shop");
+  } catch {
+    redirect(failure);
   }
-
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("get_public_order_lookup", {
-    p_restaurant_id: parsed.data.restaurantId,
-    p_order_number: parsed.data.orderNumber,
-    p_customer_phone: parsed.data.customerPhone,
-  });
-  const payload = data as TrackingLookupPayload | null;
-
-  if (error || !payload?.id || !payload.tracking_token) {
-    redirect(`${publicRestaurantPath(parsed.data.restaurantSlug, "seguimiento")}?error=not-found`);
+  const match = /^(?:\/r)?\/([a-z0-9-]+)\/(pedido|pago)\/([0-9a-f-]{36})$/i.exec(url.pathname);
+  const token = url.searchParams.get("token");
+  if (!match || match[1] !== slug.data || !z.string().uuid().safeParse(match[3]).success || !token || !/^[a-zA-Z0-9_-]{20,256}$/.test(token)) {
+    redirect(failure);
   }
-
-  redirect(`${publicRestaurantPath(parsed.data.restaurantSlug, `pedido/${payload.id}`)}?token=${payload.tracking_token}`);
+  redirect(`${publicRestaurantPath(slug.data, `${match[2]}/${match[3]}`)}?token=${encodeURIComponent(token)}`);
 }
 
 function createShortToken(length = 12) {
@@ -944,6 +915,7 @@ export async function createGroupOrderSessionAction(formData: FormData) {
     .select("id,slug")
     .eq("slug", parsed.data.restaurantSlug)
     .eq("status", "active")
+    .eq("is_public", true)
     .is("deleted_at", null)
     .maybeSingle();
 
@@ -1032,7 +1004,8 @@ export async function joinGroupOrderSessionAction(formData: FormData) {
 
   const { data: session } = await admin
     .from("group_order_sessions")
-    .select("id,status,expires_at,restaurant_id")
+    .select("id,status,expires_at,restaurant_id,restaurants!inner(is_public)")
+    .eq("restaurants.is_public", true)
     .eq("public_token", parsed.data.sessionToken)
     .maybeSingle();
 
@@ -1081,7 +1054,7 @@ export async function joinGroupByCodeAction(formData: FormData) {
   if (!parsed.success) redirect("/?grupoError=codigo");
   const admin = createAdminClient();
   if (!admin) redirect("/?grupoError=servicio");
-  const { data: session } = await admin.from("group_order_sessions").select("public_token,restaurants!inner(slug)").eq("public_token", parsed.data.code).eq("status", "open").maybeSingle();
+  const { data: session } = await admin.from("group_order_sessions").select("public_token,restaurants!inner(slug)").eq("public_token", parsed.data.code).eq("restaurants.is_public", true).eq("status", "open").maybeSingle();
   const restaurant = session?.restaurants as unknown as { slug?: string } | null;
   if (!session || !restaurant?.slug) redirect("/?grupoError=no-encontrado");
   redirect(publicRestaurantPath(restaurant.slug, `grupo/${session.public_token}`));
@@ -1100,7 +1073,8 @@ export async function addGroupOrderItemAction(input: unknown) {
 
   const { data: session } = await admin
     .from("group_order_sessions")
-    .select("id,restaurant_id,multisite_enabled,multisite_max_pickups,status,expires_at")
+    .select("id,restaurant_id,multisite_enabled,multisite_max_pickups,status,expires_at,restaurants!inner(is_public)")
+    .eq("restaurants.is_public", true)
     .eq("public_token", parsed.data.sessionToken)
     .maybeSingle();
 
@@ -1145,6 +1119,7 @@ export async function addGroupOrderItemAction(input: unknown) {
     .select("id")
     .eq("id", itemRestaurantId)
     .eq("status", "active")
+    .eq("is_public", true)
     .is("deleted_at", null)
     .maybeSingle();
   if (!itemRestaurant) {
@@ -1712,7 +1687,7 @@ export async function submitGroupOrderSessionAction(formData: FormData) {
     }
 
     const [restaurantsResult, settingsResult, hoursResult, cashResult, queuesResult, activeOrdersResult, recentOrdersResult] = await Promise.all([
-      writeClient.from("restaurants").select("id,name,slug,city,latitude,longitude,status,deleted_at").in("id", sourceRestaurantIds),
+      writeClient.from("restaurants").select("id,name,slug,city,latitude,longitude,status,deleted_at").in("id", sourceRestaurantIds).eq("is_public", true),
       writeClient.from("restaurant_settings").select("restaurant_id,delivery_enabled,min_order_amount").in("restaurant_id", sourceRestaurantIds),
       writeClient.from("business_hours").select("restaurant_id,day_of_week,opens_at,closes_at,is_closed").in("restaurant_id", sourceRestaurantIds),
       writeClient.from("cash_sessions").select("restaurant_id").in("restaurant_id", sourceRestaurantIds).eq("status", "open"),

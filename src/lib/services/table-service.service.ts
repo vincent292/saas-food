@@ -5,19 +5,30 @@ import { bankOrderPaymentService } from "./bank-qr.service";
 import { announcementService } from "./announcement.service";
 import type { PosSession } from "@/app/api/mobile/pos/_shared";
 
-export async function getPublicTable(slug: string, code: string) {
+export async function getTableByAccessKey(restaurantId: string, key?: string, tableId?: string) {
+  if (!key || !/^[a-f0-9]{64}$/.test(key)) return null;
+  const db = createAdminClient();
+  if (!db) return null;
+  const { data: access } = await db.from("table_qr_keys").select("table_id").eq("key", key).maybeSingle();
+  if (!access || (tableId && access.table_id !== tableId)) return null;
+  const { data } = await db.from("tables").select("id,restaurant_id,name,code,status,capacity,is_active")
+    .eq("id", access.table_id).eq("restaurant_id", restaurantId).eq("is_active", true).maybeSingle();
+  return data;
+}
+
+export async function getPublicTable(slug: string, key: string) {
   const db = createAdminClient();
   if (!db) throw new Error("table-unavailable");
-  const { data: restaurant } = await db.from("restaurants").select("id,name,slug,business_type").eq("slug", slug).eq("status", "active").is("deleted_at", null).maybeSingle();
+  const { data: restaurant } = await db.from("restaurants").select("id,name,slug,business_type").eq("slug", slug).eq("status", "active").eq("is_public", true).is("deleted_at", null).maybeSingle();
   if (!restaurant || !businessTypeSupportsTableQr(restaurant.business_type)) throw new Error("table-unavailable");
-  const [{ data: table }, { data: settings }, { data: cash }] = await Promise.all([
-    db.from("tables").select("id,name,code").eq("restaurant_id", restaurant.id).eq("code", code).eq("is_active", true).maybeSingle(),
+  const [table, { data: settings }, { data: cash }] = await Promise.all([
+    getTableByAccessKey(restaurant.id, key),
     db.from("restaurant_settings").select("table_orders_enabled,currency").eq("restaurant_id", restaurant.id).maybeSingle(),
     db.from("cash_sessions").select("id").eq("restaurant_id", restaurant.id).eq("status", "open").limit(1).maybeSingle(),
   ]);
   if (!table || !settings?.table_orders_enabled) throw new Error("table-unavailable");
   const closed = await announcementService.hasActiveClosure(restaurant.id);
-  return { restaurant: { id: restaurant.id, name: restaurant.name, slug: restaurant.slug }, table,
+  return { restaurant: { id: restaurant.id, name: restaurant.name, slug: restaurant.slug }, table: { id: table.id, name: table.name, code: key },
     bankQrAvailable: await bankOrderPaymentService.availableForRestaurant(restaurant.id, settings.currency), callsAvailable: Boolean(cash) && !closed };
 }
 

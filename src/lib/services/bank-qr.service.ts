@@ -472,3 +472,75 @@ export const bankBranchConnectionService = {
 
 // These fields/types never include a password, bank key, account or bearer token.
 export type PublicBankConnection = Omit<BankConnection, "credentials_ciphertext" | "created_by">;
+
+const reactivationAmount = 550;
+const reactivationCurrency = "BOB";
+const reactivationDescription = "Reactivación plataforma Dra. Estefany Ballesteros";
+const reactivationIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+type ReactivationStatus = "active" | "available" | "generating" | "pending" | "expired" | "review";
+
+export async function clinicReactivationPayment(generate: boolean, showQr: boolean): Promise<{ status: ReactivationStatus; qrImage?: string }> {
+  const id = process.env.TEFF_REACTIVATION_REQUEST_ID;
+  const connectionId = process.env.TEFF_REACTIVATION_CONNECTION_ID;
+  if (!id || !connectionId || !reactivationIdPattern.test(id) || !reactivationIdPattern.test(connectionId)) {
+    throw new BanecoError("bank-connection-unavailable");
+  }
+
+  const admin = adminClient();
+  const transactionId = `TEFF-${id.replaceAll("-", "")}`;
+  const readRequest = async () => checked(await admin.from("bank_qr_test_requests")
+    .select("id,status,connection_id,transaction_id,order_id,group_bill_id,amount,currency,environment,qr_id,bank_transaction_id,verified_at,due_date,updated_at")
+    .eq("id", id).maybeSingle());
+
+  let current = await readRequest();
+  if (current && (current.connection_id !== connectionId || current.transaction_id !== transactionId ||
+    current.order_id || current.group_bill_id || current.environment !== "production" ||
+    Number(current.amount) !== reactivationAmount || current.currency !== reactivationCurrency)) {
+    throw new BanecoError("bank-request-unavailable");
+  }
+
+  if (generate && (!current || current.status === "failed")) {
+    const { row, bank } = await connection(admin, connectionId);
+    if (row.environment !== "production" || row.check_result !== "ok" || !row.orders_enabled) {
+      throw new BanecoError("bank-connection-unverified");
+    }
+    const deadline = new Date(`${boliviaDate()}T12:00:00Z`);
+    deadline.setUTCDate(deadline.getUTCDate() + 30);
+    const dueDate = deadline.toISOString().slice(0, 10);
+    const reserved = current
+      ? await admin.from("bank_qr_test_requests").update({
+        status: "generating", last_error_code: null, updated_at: new Date().toISOString(), due_date: dueDate,
+      }).eq("id", id).eq("status", "failed").is("qr_id", null).select().maybeSingle()
+      : await admin.from("bank_qr_test_requests").upsert({
+        id, connection_id: connectionId, restaurant_id: row.restaurant_id, receiver_restaurant_id: row.restaurant_id,
+        environment: "production", transaction_id: transactionId, amount: reactivationAmount, currency: reactivationCurrency,
+        due_date: dueDate, description: reactivationDescription, created_by: row.created_by,
+      }, { onConflict: "id", ignoreDuplicates: true }).select().maybeSingle();
+    const reservation = checked(reserved);
+    if (reservation) await generateReservedQr(admin, reservation, bank, row.branch_code);
+    current = await readRequest();
+  }
+
+  if (current?.qr_id && ["pending", "unknown", "review", "expired"].includes(current.status)) {
+    const operationToken = randomUUID();
+    const claim = checked(await admin.rpc("claim_baneco_reconciliation", { p_token: operationToken, p_id: id })) as TestRequest | null;
+    if (claim) {
+      try { await reconcileClaim(admin, claim, operationToken); } catch { /* Existing bank backoff retries safely. */ }
+      current = await readRequest();
+    }
+  }
+
+  if (!current || current.status === "failed") return { status: "available" };
+  if (current.status === "paid" && current.qr_id && current.verified_at && current.bank_transaction_id) return { status: "active" };
+  if (current.status === "generating" && Date.now() - Date.parse(current.updated_at) < 90_000) return { status: "generating" };
+  if (current.status === "cancelled" || current.status === "expired" ||
+    (current.status === "pending" && current.due_date < boliviaDate())) return { status: "expired" };
+  if (current.status === "pending" && current.qr_id) {
+    if (!showQr) return { status: "pending" };
+    const image = checked(await admin.from("bank_qr_test_requests").select("qr_image")
+      .eq("id", id).eq("status", "pending").maybeSingle());
+    return { status: "pending", qrImage: image?.qr_image ?? undefined };
+  }
+  return { status: "review" };
+}

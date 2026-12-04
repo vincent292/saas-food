@@ -1,0 +1,4 @@
+nextjs-portal,
+[aria-label="Open Next.js Dev Tools"] {
+  display: none !important;
+}

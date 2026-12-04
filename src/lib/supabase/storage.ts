@@ -1,3 +1,4 @@
+import "server-only";
 import {
   DeleteObjectsCommand,
   DeleteObjectCommand,
@@ -85,7 +86,8 @@ export async function uploadPublicImage(file: File | null, folder: string) {
     return `${r2.config.publicUrl}/${path}`;
   }
 
-  const supabase = createAdminClient() ?? (await createClient());
+  const supabase = createAdminClient();
+  if (!supabase) throw new Error("Public storage is not configured.");
   const extension = extensionFromFile(file);
   const path = `${folder}/${crypto.randomUUID()}.${extension}`;
   const { error } = await supabase.storage.from(supabaseBucketName).upload(path, file, {
@@ -117,8 +119,8 @@ export async function uploadPrivateFile(file: File | null, folder: string) {
   }
 
   const r2 = getR2Client();
-  if (!r2) {
-    return uploadPublicImage(file, folder);
+  if (!r2 || r2.config.privateBucket === r2.config.publicBucket) {
+    throw new Error("Private storage is not configured.");
   }
 
   const extension = extensionFromFile(file);
@@ -168,7 +170,7 @@ export async function deletePublicFileUrl(url?: string | null) {
 
 export async function getPrivateFileSignedUrl(path: string, options?: { downloadFileName?: string }) {
   const r2 = getR2Client();
-  if (!r2) {
+  if (!r2 || r2.config.privateBucket === r2.config.publicBucket) {
     return null;
   }
 

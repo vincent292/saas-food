@@ -5,15 +5,20 @@ import test from "node:test";
 const root = new URL("../", import.meta.url);
 
 test("public table checkout has only a recoverable bank QR, while staff table orders are authenticated and attributed", async () => {
-  const [table, action, pos, bankEndpoint] = await Promise.all([
+  const [table, checkout, action, pos, bankEndpoint] = await Promise.all([
     readFile(new URL('src/components/tables/TableOrderClient.tsx', root), 'utf8'),
+    readFile(new URL('src/components/public-menu/PublicRestaurantOrderClient.tsx', root), 'utf8'),
     readFile(new URL('src/app/r/actions.ts', root), 'utf8'),
     readFile(new URL('src/app/api/mobile/pos/route.ts', root), 'utf8'),
     readFile(new URL('src/app/api/mobile/pos/bank-qr/route.ts', root), 'utf8'),
   ]);
-  assert.match(table, /name="paymentMethod" type="hidden" value="qr"/);
-  assert.match(table, /prepareOrderRecovery/);assert.match(table, /name="recoveryKey"/);
-  assert.doesNotMatch(table, /CompressedImageInput|QrPaymentViewer|setPaymentMethod|Caja \/ efectivo/);
+  assert.match(table, /paymentMethod="qr"/);
+  assert.match(table, /table=\{\{ \.\.\.table, code: tableAccessKey \}\}/);
+  assert.match(checkout, /const effectivePaymentMethod = table \|\| .* \? "qr" : paymentMethod/);
+  assert.match(checkout, /name="paymentMethod" type="hidden" value=\{effectivePaymentMethod\}/);
+  assert.match(checkout, /prepareOrderRecovery/);
+  assert.match(checkout, /name="recoveryKey"/);
+  assert.doesNotMatch(table, /CompressedImageInput|QrPaymentViewer|Caja \/ efectivo/);
   assert.match(action, /parsed.data.paymentMethod !== "qr"\) redirect\(`\$\{failPath\}\?error=table-qr-required/);
   assert.match(pos, /order_type: "table", order_origin: "pos_counter"/);
   assert.match(pos, /getWaiterShift/);assert.match(pos, /waiter_table_assignments/);

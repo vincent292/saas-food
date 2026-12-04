@@ -1,9 +1,21 @@
 "use client";
+
 import { useEffect } from "react";
-import { markOrderRecovered } from "@/lib/client/order-recovery";
-export function RememberOrderRecovery({ requestId, terminal }: { requestId?: string | null; terminal: boolean }) {
+import { claimRecoveredCustomerOrder } from "@/lib/client/customer-account";
+import { markOrderRecovered, readRecoverableOrders } from "@/lib/client/order-recovery";
+
+export function RememberOrderRecovery({ orderId, requestId, terminal }: { orderId: string; requestId?: string | null; terminal: boolean }) {
   useEffect(() => {
-    if (requestId) { try { markOrderRecovered(requestId, terminal); } catch { /* Tracking URL and server lookup remain usable. */ } }
-  }, [requestId, terminal]);
+    if (!requestId) return;
+    const recovery = readRecoverableOrders().find(row => row.requestId === requestId);
+    if (!recovery) return;
+
+    void claimRecoveredCustomerOrder(orderId, recovery.recoveryKey)
+      .catch(() => undefined)
+      .finally(() => {
+        try { markOrderRecovered(requestId, terminal); } catch { /* The private tracking link remains valid. */ }
+      });
+  }, [orderId, requestId, terminal]);
+
   return null;
 }

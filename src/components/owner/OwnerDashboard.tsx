@@ -22,32 +22,38 @@ import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { SectionTitle } from "@/components/ui/SectionTitle";
-import type { OwnerDashboardData, OwnerProductPerformance, OwnerBranchSummary, OwnerBranchRevenueShare, OwnerDailySales } from "@/lib/services/owner-dashboard.service";
+import type {
+  OwnerDashboardData,
+  OwnerProductPerformance,
+  OwnerBranchSummary,
+  OwnerBranchRevenueShare,
+  OwnerDailySales,
+} from "@/lib/services/owner-dashboard.service";
 import { formatMoney } from "@/lib/utils/money";
 import { publicRestaurantPath } from "@/lib/utils/public-routes";
 
-export function OwnerDashboard({
-  data,
-  email,
-}: {
-  data: OwnerDashboardData;
-  email: string;
-}) {
+export function OwnerDashboard({ data, email }: { data: OwnerDashboardData; email: string }) {
   const remainingBranches = Math.max(0, data.capacity.limit - data.capacity.used);
 
   return (
     <div className="space-y-6">
-      <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-stretch">
+      <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-stretch">
         <Card className="overflow-hidden p-0">
-          <div className="grid h-full gap-0 md:grid-cols-[1fr_220px]">
+          <div className="grid h-full gap-0 md:grid-cols-[1fr_210px]">
             <div className="p-5 sm:p-6">
-              <p className="text-sm font-semibold text-[var(--color-secondary-text)]">Vista ejecutiva</p>
-              <h2 className="mt-1 text-2xl font-black sm:text-3xl">Tu negocio separado por sucursal</h2>
-              <p className="mt-2 max-w-2xl text-sm font-semibold leading-6 text-[var(--color-secondary-text)]">
-                {email} - Tarifa {data.capacity.planName} - {remainingBranches} cupo{remainingBranches === 1 ? "" : "s"} disponible{remainingBranches === 1 ? "" : "s"}
+              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">Vista ejecutiva</p>
+              <h2 className="mt-1 text-xl font-semibold tracking-[-0.025em] text-[var(--text)] sm:text-2xl">
+                Tu negocio separado por sucursal
+              </h2>
+              <p className="mt-1.5 max-w-2xl text-sm text-[var(--color-secondary-text)]">
+                {email} · Tarifa <span className="font-medium text-[var(--text)]">{data.capacity.planName}</span> ·{" "}
+                <span className="tabular-nums">{remainingBranches}</span> cupo{remainingBranches === 1 ? "" : "s"} disponible
+                {remainingBranches === 1 ? "" : "s"}
               </p>
-              <p className="mt-2 text-sm font-black text-[var(--color-heading)]">
-                Estimado mensual: {formatMoney(data.capacity.monthlyTotal)} ({formatMoney(data.capacity.primaryPriceMonthly)} primera sucursal, {formatMoney(data.capacity.additionalPriceMonthly)} cada adicional)
+              <p className="mt-2 text-xs text-[var(--muted)]">
+                Estimado mensual:{" "}
+                <strong className="font-semibold tabular-nums text-[var(--text)]">{formatMoney(data.capacity.monthlyTotal)}</strong> (
+                {formatMoney(data.capacity.primaryPriceMonthly)} primera sucursal, {formatMoney(data.capacity.additionalPriceMonthly)} cada adicional)
               </p>
               <div className="mt-5 flex flex-col gap-2 sm:flex-row">
                 {remainingBranches > 0 ? (
@@ -67,42 +73,57 @@ export function OwnerDashboard({
                 </Link>
               </div>
             </div>
-            <div className="border-t border-[var(--border)] bg-[var(--primary)] p-5 text-white md:border-l md:border-t-0">
-              <p className="text-xs font-black uppercase text-[var(--accent)]">Sucursales</p>
-              <p className="mt-2 text-3xl font-black">{data.capacity.used}/{data.capacity.limit}</p>
-              <p className="mt-1 text-sm font-bold text-white/72">sucursales activas</p>
-              <div className="mt-5 h-2 overflow-hidden rounded-full bg-white/14">
-                <span className="block h-full rounded-full bg-[var(--accent)]" style={{ width: `${Math.min(100, (data.capacity.used / Math.max(1, data.capacity.limit)) * 100)}%` }} />
+            <div className="flex flex-col justify-between border-t border-[var(--border)] bg-[#0B1F36] p-5 text-white md:border-l md:border-t-0">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#C7F000]">Capacidad</p>
+                <p className="mt-2 text-3xl font-semibold tabular-nums tracking-[-0.03em]">
+                  {data.capacity.used}
+                  <span className="text-lg font-normal text-white/55">/{data.capacity.limit}</span>
+                </p>
+                <p className="mt-0.5 text-xs text-white/70">sucursales activas</p>
+              </div>
+              <div className="mt-5">
+                <div className="h-1.5 overflow-hidden rounded-full bg-white/15">
+                  <span
+                    className="block h-full rounded-full bg-[#C7F000] transition-all"
+                    style={{ width: `${Math.min(100, (data.capacity.used / Math.max(1, data.capacity.limit)) * 100)}%` }}
+                  />
+                </div>
               </div>
             </div>
           </div>
         </Card>
 
-        <Card className="bg-[var(--color-card-elevated)]">
-          <div className="flex items-start gap-3">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[var(--accent)] text-[var(--primary)]">
-              <TrendingUp className="h-5 w-5" />
-            </span>
+        <Card className="flex flex-col justify-between">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-lg font-black">Actividad actual</p>
-              <p className="mt-2 text-3xl font-black">{data.totals.activeOrders}</p>
-              <p className="text-sm font-semibold text-[var(--color-secondary-text)]">pedidos activos entre todas las sucursales</p>
+              <p className="text-xs font-medium text-[var(--muted)]">Actividad en tiempo real</p>
+              <p className="mt-2 text-3xl font-semibold tabular-nums tracking-[-0.03em] text-[var(--text)]">{data.totals.activeOrders}</p>
             </div>
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[var(--accent-soft)] text-[var(--accent-ink)]">
+              <TrendingUp className="h-4 w-4" />
+            </span>
+          </div>
+          <div className="mt-4 flex items-center justify-between border-t border-[var(--border)] pt-3 text-xs text-[var(--muted)]">
+            <span>Pedidos activos entre todas las sucursales</span>
+            <Badge dot tone="success">
+              En vivo
+            </Badge>
           </div>
         </Card>
       </section>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <OwnerMetric icon={<Store className="h-5 w-5" />} label="Sucursales" value={String(data.summaries.length)} />
-        <OwnerMetric icon={<ClipboardList className="h-5 w-5" />} label="Pedidos 30d" value={String(data.totals.orders30d)} />
-        <OwnerMetric icon={<WalletCards className="h-5 w-5" />} label="Cobrado 30d" value={formatMoney(data.totals.revenue30d)} />
-        <OwnerMetric icon={<BarChart3 className="h-5 w-5" />} label="Ticket promedio" value={data.totals.averageTicket} />
-        <OwnerMetric icon={<Boxes className="h-5 w-5" />} label="Alertas inventario" value={String(data.totals.inventoryAlerts)} />
+        <OwnerMetric icon={<Store className="h-4 w-4" />} label="Sucursales" value={String(data.summaries.length)} />
+        <OwnerMetric icon={<ClipboardList className="h-4 w-4" />} label="Pedidos 30d" value={String(data.totals.orders30d)} />
+        <OwnerMetric icon={<WalletCards className="h-4 w-4" />} label="Cobrado 30d" value={formatMoney(data.totals.revenue30d)} />
+        <OwnerMetric icon={<BarChart3 className="h-4 w-4" />} label="Ticket promedio" value={data.totals.averageTicket} />
+        <OwnerMetric icon={<Boxes className="h-4 w-4" />} label="Alertas inventario" value={String(data.totals.inventoryAlerts)} />
       </div>
 
       <ExecutiveInsights data={data} />
 
-      <SectionTitle description="Resumen de ventas y productos en los ultimos 30 dias." title="Rendimiento" />
+      <SectionTitle eyebrow="Analítica" description="Resumen de ventas y productos en los últimos 30 días." title="Rendimiento" />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)]">
         <DailySalesChart items={data.analytics.dailySales} />
@@ -112,11 +133,11 @@ export function OwnerDashboard({
       <BranchRevenueChart items={data.analytics.branchRevenueShare} />
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <ProductPerformanceCard icon={<BarChart3 className="h-5 w-5" />} items={data.performance.topProducts} title="Mas vendido" />
-        <ProductPerformanceCard icon={<PackageSearch className="h-5 w-5" />} items={data.performance.lowProducts} title="Menos vendido" />
+        <ProductPerformanceCard icon={<BarChart3 className="h-4 w-4" />} items={data.performance.topProducts} title="Más vendido" />
+        <ProductPerformanceCard icon={<PackageSearch className="h-4 w-4" />} items={data.performance.lowProducts} title="Menor rotación" />
       </div>
 
-      <SectionTitle description="Pedidos, caja, inventario y configuracion se mantienen separados por sucursal." title="Operacion por sucursal" />
+      <SectionTitle eyebrow="Sucursales" description="Pedidos, caja, inventario y configuración se mantienen separados por sucursal." title="Operación por sucursal" />
 
       <div className="grid gap-4 lg:grid-cols-2">
         {data.summaries.map((summary) => (
@@ -133,74 +154,75 @@ function ExecutiveInsights({ data }: { data: OwnerDashboardData }) {
   return (
     <section className="space-y-4">
       <SectionTitle
-        description="Los 10 puntos clave que le ayudan al dueno a decidir sin entrar a cada modulo operativo."
-        title="Panel 360 del dueno"
+        eyebrow="Indicadores clave"
+        description="Visión ejecutiva consolidada para decidir sin entrar a cada módulo operativo."
+        title="Panel 360 del dueño"
       />
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
         <InsightCard
           detail={`Hoy ${formatMoney(executive.sales.revenueToday)} · 7d ${formatMoney(executive.sales.revenue7d)}`}
-          icon={<WalletCards className="h-5 w-5" />}
-          label="1. Ventas cobradas"
+          icon={<WalletCards className="h-4 w-4" />}
+          label="Ventas cobradas"
           tone={executive.sales.revenueDeltaPercent >= 0 ? "success" : "warning"}
           value={`${executive.sales.revenueDeltaPercent >= 0 ? "+" : ""}${executive.sales.revenueDeltaPercent}%`}
         />
         <InsightCard
           detail={`${executive.orders.cancelled30d} cancelados · ${executive.orders.activeOrders} activos`}
-          icon={<ClipboardList className="h-5 w-5" />}
-          label="2. Pedidos"
+          icon={<ClipboardList className="h-4 w-4" />}
+          label="Pedidos 30d"
           tone={executive.orders.cancellationRate >= 10 ? "danger" : "info"}
           value={`${executive.orders.total30d} pedidos`}
         />
         <InsightCard
-          detail={data.performance.lowProducts[0] ? `Baja rotacion: ${data.performance.lowProducts[0].productName}` : "Sin baja rotacion detectada"}
-          icon={<PackageSearch className="h-5 w-5" />}
-          label="3. Productos"
+          detail={data.performance.lowProducts[0] ? `Baja rotación: ${data.performance.lowProducts[0].productName}` : "Sin baja rotación detectada"}
+          icon={<PackageSearch className="h-4 w-4" />}
+          label="Producto líder"
           value={data.performance.topProducts[0]?.productName ?? "Sin ventas"}
         />
         <InsightCard
           detail={`Costo est. ${formatMoney(executive.profitability.estimatedCost30d)} · margen ${executive.profitability.estimatedMarginPercent}%`}
-          icon={<CircleDollarSign className="h-5 w-5" />}
-          label="4. Rentabilidad"
+          icon={<CircleDollarSign className="h-4 w-4" />}
+          label="Rentabilidad"
           tone={executive.profitability.unconfiguredProductSales ? "warning" : "success"}
           value={formatMoney(executive.profitability.estimatedGrossProfit30d)}
         />
         <InsightCard
           detail={`${executive.inventory.expiringLots} lotes vencen pronto`}
-          icon={<Boxes className="h-5 w-5" />}
-          label="5. Inventario"
+          icon={<Boxes className="h-4 w-4" />}
+          label="Inventario"
           tone={executive.inventory.lowStockItems || executive.inventory.expiringLots ? "warning" : "success"}
           value={`${executive.inventory.lowStockItems} bajo stock`}
         />
         <InsightCard
-          detail={`Mirar: ${executive.branches.attentionBranchName}`}
-          icon={<Store className="h-5 w-5" />}
-          label="6. Sucursales"
+          detail={`Revisar: ${executive.branches.attentionBranchName}`}
+          icon={<Store className="h-4 w-4" />}
+          label="Mejor sucursal"
           value={executive.branches.bestBranchName}
         />
         <InsightCard
           detail={`Recurrentes ${executive.customers.repeatCustomers30d} · top ${executive.customers.topCustomerName}`}
-          icon={<Users className="h-5 w-5" />}
-          label="7. Clientes"
+          icon={<Users className="h-4 w-4" />}
+          label="Clientes"
           value={`${executive.customers.uniqueCustomers30d} clientes`}
         />
         <InsightCard
-          detail={executive.alerts[0]?.detail ?? "Sin alertas fuertes"}
-          icon={<AlertTriangle className="h-5 w-5" />}
-          label="8. Alertas"
+          detail={executive.alerts[0]?.detail ?? "Sin alertas críticas"}
+          icon={<AlertTriangle className="h-4 w-4" />}
+          label="Alertas"
           tone={executive.alerts.some((alert) => alert.tone === "danger") ? "danger" : executive.alerts.length ? "warning" : "success"}
           value={`${executive.alerts.length} avisos`}
         />
         <InsightCard
           detail={`${executive.cash.branchesWithoutRecentClose} sucursales sin cierre reciente`}
-          icon={<ReceiptText className="h-5 w-5" />}
-          label="9. Caja"
+          icon={<ReceiptText className="h-4 w-4" />}
+          label="Turnos de caja"
           tone={executive.cash.openSessions ? "info" : "success"}
           value={`${executive.cash.openSessions} abiertas`}
         />
         <InsightCard
-          detail={executive.recommendations[0]?.detail ?? "Aun sin datos suficientes"}
-          icon={<Lightbulb className="h-5 w-5" />}
-          label="10. Recomendaciones"
+          detail={executive.recommendations[0]?.detail ?? "Aún sin datos suficientes"}
+          icon={<Lightbulb className="h-4 w-4" />}
+          label="Recomendaciones"
           tone="info"
           value={`${executive.recommendations.length} ideas`}
         />
@@ -238,14 +260,14 @@ function InsightCard({
 
   return (
     <Card className="min-w-0 p-4">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-2.5">
         <div className="min-w-0">
-          <p className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--color-secondary-text)]">{label}</p>
-          <p className="mt-2 truncate text-lg font-black text-[var(--color-heading)]">{value}</p>
+          <p className="text-xs font-medium text-[var(--muted)]">{label}</p>
+          <p className="mt-1.5 truncate text-base font-semibold tabular-nums text-[var(--text)]">{value}</p>
         </div>
-        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-[var(--radius-control)] ${toneClass}`}>{icon}</span>
+        <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-[var(--radius-control)] ${toneClass}`}>{icon}</span>
       </div>
-      <p className="mt-3 line-clamp-2 text-xs font-semibold leading-5 text-[var(--color-secondary-text)]">{detail}</p>
+      <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-[var(--color-secondary-text)]">{detail}</p>
     </Card>
   );
 }
@@ -254,29 +276,33 @@ function ChannelBreakdown({ items }: { items: OwnerDashboardData["executive"]["o
   return (
     <Card>
       <div className="flex items-center gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[var(--primary-light)] text-[var(--primary)]">
-          <BarChart3 className="h-5 w-5" />
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] text-[var(--primary)]">
+          <BarChart3 className="h-4 w-4" />
         </span>
         <div>
-          <p className="text-xl font-black text-[var(--color-heading)]">Canales de pedido</p>
-          <p className="text-sm font-semibold text-[var(--color-secondary-text)]">Delivery, mesa, recojo y caja/POS.</p>
+          <p className="text-base font-semibold text-[var(--text)]">Canales de pedido</p>
+          <p className="text-xs text-[var(--muted)]">Delivery, mesa, recojo y caja/POS.</p>
         </div>
       </div>
-      <div className="mt-5 grid gap-3">
+      <div className="mt-5 grid gap-3.5">
         {items.length ? (
           items.map((item) => (
-            <div className="grid gap-2" key={item.label}>
-              <div className="flex items-center justify-between gap-3 text-sm font-black">
-                <span>{item.label}</span>
-                <span className="text-[var(--primary)]">{item.percentage}% · {item.count}</span>
+            <div className="grid gap-1.5" key={item.label}>
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="font-medium text-[var(--text)]">{item.label}</span>
+                <span className="font-semibold tabular-nums text-[var(--primary)]">
+                  {item.percentage}% · {item.count}
+                </span>
               </div>
-              <div className="h-3 overflow-hidden rounded-full bg-[var(--color-surface)] shadow-inner">
-                <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${Math.max(4, item.percentage)}%` }} />
+              <div className="h-2 overflow-hidden rounded-full bg-[var(--color-surface)]">
+                <div className="h-full rounded-full bg-[var(--primary)]" style={{ width: `${Math.max(4, item.percentage)}%` }} />
               </div>
             </div>
           ))
         ) : (
-          <p className="rounded-[var(--radius-control)] bg-[var(--color-surface)] p-4 text-sm font-semibold text-[var(--color-secondary-text)]">Todavia no hay pedidos por canal.</p>
+          <p className="rounded-[var(--radius-control)] bg-[var(--color-surface)] p-4 text-sm text-[var(--muted)]">
+            Todavía no hay pedidos por canal.
+          </p>
         )}
       </div>
     </Card>
@@ -292,9 +318,9 @@ function NoticeBoard({
 }) {
   return (
     <Card>
-      <div className="grid gap-4 md:grid-cols-2">
-        <NoticeColumn icon={<AlertTriangle className="h-5 w-5" />} items={alerts} title="Alertas inteligentes" />
-        <NoticeColumn icon={<Lightbulb className="h-5 w-5" />} items={recommendations} title="Recomendaciones" />
+      <div className="grid gap-5 md:grid-cols-2">
+        <NoticeColumn icon={<AlertTriangle className="h-4 w-4" />} items={alerts} title="Alertas inteligentes" />
+        <NoticeColumn icon={<Lightbulb className="h-4 w-4" />} items={recommendations} title="Recomendaciones" />
       </div>
     </Card>
   );
@@ -305,18 +331,18 @@ function NoticeColumn({ icon, items, title }: { icon: ReactNode; items: OwnerDas
     <div className="min-w-0">
       <div className="flex items-center gap-2">
         <span className="text-[var(--primary)]">{icon}</span>
-        <p className="font-black text-[var(--color-heading)]">{title}</p>
+        <p className="text-sm font-semibold text-[var(--text)]">{title}</p>
       </div>
       <div className="mt-3 grid gap-2">
         {items.length ? (
           items.slice(0, 4).map((item) => (
-            <div className="rounded-[var(--radius-control)] bg-[var(--color-surface)] p-3" key={`${title}-${item.title}`}>
-              <p className="text-sm font-black text-[var(--color-heading)]">{item.title}</p>
-              <p className="mt-1 text-xs font-semibold leading-5 text-[var(--color-secondary-text)]">{item.detail}</p>
+            <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] p-3" key={`${title}-${item.title}`}>
+              <p className="text-xs font-semibold text-[var(--text)]">{item.title}</p>
+              <p className="mt-1 text-xs leading-relaxed text-[var(--color-secondary-text)]">{item.detail}</p>
             </div>
           ))
         ) : (
-          <p className="rounded-[var(--radius-control)] bg-[var(--color-surface)] p-3 text-sm font-semibold text-[var(--color-secondary-text)]">Sin avisos por ahora.</p>
+          <p className="rounded-[var(--radius-control)] bg-[var(--color-surface)] p-3 text-xs text-[var(--muted)]">Sin avisos por ahora.</p>
         )}
       </div>
     </div>
@@ -331,29 +357,28 @@ function DailySalesChart({ items }: { items: OwnerDailySales[] }) {
     <Card>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <p className="text-xs font-black uppercase tracking-[0.14em] text-[var(--primary)]">Grafico</p>
-          <h3 className="mt-1 text-xl font-black text-[var(--color-heading)]">Cobros ultimos 7 dias</h3>
-          <p className="mt-1 text-sm font-semibold text-[var(--color-secondary-text)]">Ingresos efectivamente pagados entre todas las sucursales.</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">Tendencia semanal</p>
+          <h3 className="mt-0.5 text-base font-semibold text-[var(--text)]">Cobros últimos 7 días</h3>
+          <p className="mt-0.5 text-xs text-[var(--muted)]">Ingresos efectivamente pagados entre todas las sucursales.</p>
         </div>
-        <Badge className="w-fit bg-[var(--accent)] text-[var(--primary)]">
-          Mejor dia: {bestDay?.label ?? "Sin datos"}
-        </Badge>
+        <Badge tone="lime">Mejor día: {bestDay?.label ?? "Sin datos"}</Badge>
       </div>
 
-      <div className="mt-6 flex h-56 items-end gap-2 rounded-[var(--radius-card)] bg-[var(--color-surface)] p-4 sm:gap-3">
+      <div className="mt-5 flex h-52 items-end gap-2.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] px-4 pb-3 pt-6 sm:gap-4">
         {items.map((item) => {
-          const height = Math.max(8, Math.round((item.revenue / maxRevenue) * 100));
+          const height = Math.max(6, Math.round((item.revenue / maxRevenue) * 100));
+          const isBest = bestDay && item.date === bestDay.date && item.revenue > 0;
 
           return (
             <div className="flex min-w-0 flex-1 flex-col items-center justify-end gap-2" key={item.date}>
-              <div className="flex h-40 w-full items-end rounded-full bg-white shadow-inner">
+              <div className="flex h-36 w-full max-w-10 items-end rounded-md bg-[var(--surface)] p-0.5 ring-1 ring-[var(--border)]">
                 <div
-                  className="w-full rounded-full bg-[linear-gradient(180deg,var(--accent)_0%,#8fb300_100%)] shadow-[0_10px_22px_rgb(199_240_0_/_0.25)]"
+                  className={isBest ? "w-full rounded-[4px] bg-[#12355B] ring-2 ring-[#C7F000]/70" : "w-full rounded-[4px] bg-[var(--primary)]/80"}
                   style={{ height: `${height}%` }}
                   title={`${item.label}: ${formatMoney(item.revenue)} (${item.orders} pedidos)`}
                 />
               </div>
-              <span className="truncate text-[11px] font-black text-[var(--color-secondary-text)]">{item.label}</span>
+              <span className="truncate text-xs font-medium text-[var(--muted)]">{item.label}</span>
             </div>
           );
         })}
@@ -363,7 +388,7 @@ function DailySalesChart({ items }: { items: OwnerDailySales[] }) {
 }
 
 function BranchShareDonut({ items, totalRevenue }: { items: OwnerBranchRevenueShare[]; totalRevenue: number }) {
-  const colors = ["#c7f000", "#5e8daf", "#f59e0b", "#22c55e", "#3b82f6", "#ef4444"];
+  const colors = ["#12355B", "#2563EB", "#059669", "#D97706", "#6366F1", "#64748B"];
   let cursor = 0;
   const gradient =
     totalRevenue > 0 && items.length
@@ -375,42 +400,44 @@ function BranchShareDonut({ items, totalRevenue }: { items: OwnerBranchRevenueSh
             return `${colors[index % colors.length]} ${start}% ${cursor}%`;
           })
           .join(", ")
-      : "#e5e7eb 0% 100%";
+      : "#e2e8f0 0% 100%";
 
   return (
     <Card>
       <div className="flex items-center gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[var(--primary-light)] text-[var(--primary)]">
-          <PieChart className="h-5 w-5" />
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] text-[var(--primary)]">
+          <PieChart className="h-4 w-4" />
         </span>
         <div>
-          <p className="text-xl font-black text-[var(--color-heading)]">Participacion por sucursal</p>
-          <p className="text-sm font-semibold text-[var(--color-secondary-text)]">Que sucursal pesa mas en ventas.</p>
+          <p className="text-base font-semibold text-[var(--text)]">Participación por sucursal</p>
+          <p className="text-xs text-[var(--muted)]">Peso en ingresos por punto de venta.</p>
         </div>
       </div>
 
-      <div className="mt-5 grid gap-5 sm:grid-cols-[180px_1fr] sm:items-center">
-        <div className="relative mx-auto h-44 w-44 rounded-full" style={{ background: `conic-gradient(${gradient})` }}>
-          <div className="absolute inset-6 grid place-items-center rounded-full bg-[var(--surface)] text-center shadow-inner">
+      <div className="mt-5 grid gap-5 sm:grid-cols-[164px_1fr] sm:items-center">
+        <div className="relative mx-auto h-40 w-40 rounded-full" style={{ background: `conic-gradient(${gradient})` }}>
+          <div className="absolute inset-5 grid place-items-center rounded-full bg-[var(--surface)] text-center">
             <span>
-              <span className="block text-xs font-black uppercase text-[var(--color-secondary-text)]">Total</span>
-              <span className="block text-lg font-black text-[var(--color-heading)]">{formatMoney(totalRevenue)}</span>
+              <span className="block text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--muted)]">Total</span>
+              <span className="block text-sm font-semibold tabular-nums text-[var(--text)]">{formatMoney(totalRevenue)}</span>
             </span>
           </div>
         </div>
-        <div className="grid gap-2">
+        <div className="grid gap-1.5">
           {items.length ? (
             items.slice(0, 6).map((item, index) => (
-              <div className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] bg-[var(--color-surface)] p-3" key={item.branchName}>
+              <div className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] px-3 py-2" key={item.branchName}>
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: colors[index % colors.length] }} />
-                  <span className="truncate text-sm font-black text-[var(--color-heading)]">{item.branchName}</span>
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colors[index % colors.length] }} />
+                  <span className="truncate text-xs font-medium text-[var(--text)]">{item.branchName}</span>
                 </span>
-                <span className="text-sm font-black text-[var(--primary)]">{item.percentage}%</span>
+                <span className="text-xs font-semibold tabular-nums text-[var(--primary)]">{item.percentage}%</span>
               </div>
             ))
           ) : (
-            <p className="rounded-[var(--radius-control)] bg-[var(--color-surface)] p-4 text-sm font-semibold text-[var(--color-secondary-text)]">Sin ventas para comparar todavia.</p>
+            <p className="rounded-[var(--radius-control)] bg-[var(--color-surface)] p-4 text-xs text-[var(--muted)]">
+              Sin ventas para comparar todavía.
+            </p>
           )}
         </div>
       </div>
@@ -425,29 +452,35 @@ function BranchRevenueChart({ items }: { items: OwnerBranchRevenueShare[] }) {
     <Card>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-black uppercase tracking-[0.14em] text-[var(--primary)]">Comparativa</p>
-          <h3 className="mt-1 text-xl font-black text-[var(--color-heading)]">Cobros por sucursal</h3>
-          <p className="mt-1 text-sm font-semibold text-[var(--color-secondary-text)]">Ayuda a detectar que sucursal empuja mas y cual necesita atencion.</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">Comparativa</p>
+          <h3 className="mt-0.5 text-base font-semibold text-[var(--text)]">Cobros por sucursal</h3>
+          <p className="mt-0.5 text-xs text-[var(--muted)]">Detecta qué sucursal impulsa más ingresos y cuál requiere atención.</p>
         </div>
-        <Badge className="w-fit bg-[var(--primary-light)] text-[var(--primary)]">{items.length} sucursal{items.length === 1 ? "" : "es"}</Badge>
+        <Badge tone="neutral">
+          {items.length} sucursal{items.length === 1 ? "" : "es"}
+        </Badge>
       </div>
 
       <div className="mt-5 grid gap-3">
         {items.length ? (
           items.map((item, index) => (
-            <div className="grid gap-2 sm:grid-cols-[180px_minmax(0,1fr)_120px] sm:items-center" key={item.branchName}>
+            <div className="grid gap-2 sm:grid-cols-[180px_minmax(0,1fr)_110px] sm:items-center" key={item.branchName}>
               <div className="min-w-0">
-                <p className="truncate text-sm font-black text-[var(--color-heading)]">{index + 1}. {item.branchName}</p>
-                <p className="text-xs font-semibold text-[var(--color-secondary-text)]">{item.orders} pedidos</p>
+                <p className="truncate text-sm font-medium text-[var(--text)]">
+                  {index + 1}. {item.branchName}
+                </p>
+                <p className="text-xs tabular-nums text-[var(--muted)]">{item.orders} pedidos</p>
               </div>
-              <div className="h-4 overflow-hidden rounded-full bg-[var(--color-surface)] shadow-inner">
+              <div className="h-2.5 overflow-hidden rounded-full bg-[var(--color-surface)]">
                 <div className="h-full rounded-full bg-[var(--primary)]" style={{ width: `${Math.max(4, (item.revenue / maxRevenue) * 100)}%` }} />
               </div>
-              <p className="text-sm font-black text-[var(--primary)] sm:text-right">{formatMoney(item.revenue)}</p>
+              <p className="text-sm font-semibold tabular-nums text-[var(--text)] sm:text-right">{formatMoney(item.revenue)}</p>
             </div>
           ))
         ) : (
-          <p className="rounded-[var(--radius-control)] bg-[var(--color-surface)] p-4 text-sm font-semibold text-[var(--color-secondary-text)]">Todavia no hay ventas registradas.</p>
+          <p className="rounded-[var(--radius-control)] bg-[var(--color-surface)] p-4 text-sm text-[var(--muted)]">
+            Todavía no hay ventas registradas.
+          </p>
         )}
       </div>
     </Card>
@@ -458,39 +491,40 @@ export function BranchSummaryCard({ summary }: { summary: OwnerBranchSummary }) 
   const { restaurant } = summary.membership;
 
   return (
-    <Card className="flex h-full flex-col gap-5">
+    <Card className="flex h-full flex-col gap-4" interactive>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-xl font-black">{restaurant.name}</p>
-          <p className="mt-1 text-sm font-semibold text-[var(--color-secondary-text)]">
+          <p className="truncate text-base font-semibold text-[var(--text)]">{restaurant.name}</p>
+          <p className="mt-0.5 truncate text-xs text-[var(--muted)]">
             {publicRestaurantPath(restaurant.slug)}
-            {restaurant.city ? ` - ${restaurant.city}` : ""}
+            {restaurant.city ? ` · ${restaurant.city}` : ""}
           </p>
-          <Badge className="mt-3 bg-[var(--primary-light)] text-[var(--primary)]">Sucursal independiente</Badge>
+          <Badge className="mt-2.5" dot tone={summary.openCashSession ? "success" : "neutral"}>
+            {summary.openCashSession ? "Caja abierta" : summary.lastClosedCashAt ? "Caja cerrada" : "Sin cierre"}
+          </Badge>
         </div>
-        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[var(--primary)] text-[var(--color-on-primary)]">
-          <Building2 className="h-5 w-5" />
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[var(--primary)] text-[#C7F000]">
+          <Building2 className="h-4 w-4" />
         </span>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <MiniMetric label="Cobrado 30d" value={formatMoney(summary.revenue30d)} />
         <MiniMetric label="Pedidos hoy" value={String(summary.ordersToday)} />
-        <MiniMetric label="Pedidos activos" value={String(summary.activeOrders)} />
-        <MiniMetric label="Caja" value={summary.openCashSession ? "Abierta" : summary.lastClosedCashAt ? "Cerrada" : "Sin cierre"} />
+        <MiniMetric label="Activos" value={String(summary.activeOrders)} />
         <MiniMetric label="Bajo stock" tone={summary.lowStockItems ? "warning" : "default"} value={String(summary.lowStockItems)} />
         <MiniMetric label="Vence pronto" tone={summary.expiringLots ? "warning" : "default"} value={String(summary.expiringLots)} />
       </div>
 
-      <div className="mt-auto flex flex-col gap-2 sm:flex-row">
-        <Link className={buttonClasses("primary", "flex-1")} href={`/admin/restaurantes/${restaurant.id}/dashboard`}>
+      <div className="mt-auto flex flex-col gap-2 border-t border-[var(--border)] pt-3.5 sm:flex-row">
+        <Link className={buttonClasses("primary", "flex-1", "sm")} href={`/admin/restaurantes/${restaurant.id}/dashboard`}>
           Operar
-          <ArrowRight className="h-4 w-4" />
+          <ArrowRight className="h-3.5 w-3.5" />
         </Link>
-        <Link className={buttonClasses("secondary", "flex-1")} href={`/admin/restaurantes/${restaurant.id}/pedidos`}>
+        <Link className={buttonClasses("secondary", "flex-1", "sm")} href={`/admin/restaurantes/${restaurant.id}/pedidos`}>
           Pedidos
         </Link>
-        <Link className={buttonClasses("secondary", "flex-1")} href={`/admin/restaurantes/${restaurant.id}/inventario`}>
+        <Link className={buttonClasses("secondary", "flex-1", "sm")} href={`/admin/restaurantes/${restaurant.id}/inventario`}>
           Inventario
         </Link>
       </div>
@@ -502,31 +536,33 @@ export function ProductPerformanceCard({ icon, items, title }: { icon: ReactNode
   return (
     <Card>
       <div className="flex items-center gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[var(--primary-light)] text-[var(--primary)]">{icon}</span>
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] text-[var(--primary)]">
+          {icon}
+        </span>
         <div>
-          <p className="text-lg font-black text-[var(--color-heading)]">{title}</p>
-          <p className="text-sm font-semibold text-[var(--color-secondary-text)]">Productos vendidos por sucursal</p>
+          <p className="text-base font-semibold text-[var(--text)]">{title}</p>
+          <p className="text-xs text-[var(--muted)]">Productos vendidos por sucursal</p>
         </div>
       </div>
-      <div className="mt-4 grid gap-2">
+      <div className="mt-4 divide-y divide-[var(--border)]">
         {items.length ? (
           items.map((item, index) => (
-            <div className="grid gap-2 rounded-2xl border border-[var(--border)] bg-[var(--color-surface)] p-3 sm:grid-cols-[auto_1fr_auto] sm:items-center" key={`${item.branchName}-${item.productName}`}>
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-[var(--accent)] text-sm font-black text-[var(--primary)]">{index + 1}</span>
+            <div className="grid gap-2 py-2.5 sm:grid-cols-[auto_1fr_auto] sm:items-center" key={`${item.branchName}-${item.productName}`}>
+              <span className="grid h-7 w-7 place-items-center rounded-md bg-[var(--primary-light)] text-xs font-semibold tabular-nums text-[var(--primary)]">
+                {index + 1}
+              </span>
               <div className="min-w-0">
-                <p className="truncate font-black text-[var(--color-heading)]">{item.productName}</p>
-                <p className="truncate text-xs font-semibold text-[var(--color-secondary-text)]">{item.branchName}</p>
+                <p className="truncate text-sm font-medium text-[var(--text)]">{item.productName}</p>
+                <p className="truncate text-xs text-[var(--muted)]">{item.branchName}</p>
               </div>
               <div className="text-left sm:text-right">
-                <p className="text-sm font-black text-[var(--color-heading)]">{item.quantity} vendidos</p>
-                <p className="text-xs font-semibold text-[var(--color-secondary-text)]">{formatMoney(item.revenue)}</p>
+                <p className="text-xs font-semibold tabular-nums text-[var(--text)]">{item.quantity} vendidos</p>
+                <p className="text-xs tabular-nums text-[var(--muted)]">{formatMoney(item.revenue)}</p>
               </div>
             </div>
           ))
         ) : (
-          <div className="rounded-2xl border border-dashed border-[var(--border)] bg-[var(--color-surface)] p-4 text-sm font-semibold text-[var(--color-secondary-text)]">
-            Todavia no hay ventas suficientes para mostrar este reporte.
-          </div>
+          <p className="py-4 text-sm text-[var(--muted)]">Todavía no hay ventas suficientes para mostrar este reporte.</p>
         )}
       </div>
     </Card>
@@ -535,13 +571,15 @@ export function ProductPerformanceCard({ icon, items, title }: { icon: ReactNode
 
 function OwnerMetric({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
   return (
-    <Card>
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="text-sm font-bold text-[var(--color-secondary-text)]">{label}</p>
-          <p className="mt-1 text-2xl font-black text-[var(--color-heading)]">{value}</p>
+    <Card className="p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-[var(--muted)]">{label}</p>
+          <p className="mt-1.5 truncate text-xl font-semibold tabular-nums tracking-[-0.025em] text-[var(--text)]">{value}</p>
         </div>
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[var(--primary-light)] text-[var(--primary)]">{icon}</span>
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] text-[var(--primary)]">
+          {icon}
+        </span>
       </div>
     </Card>
   );
@@ -549,9 +587,17 @@ function OwnerMetric({ icon, label, value }: { icon: ReactNode; label: string; v
 
 function MiniMetric({ label, value, tone = "default" }: { label: string; value: string; tone?: "default" | "warning" }) {
   return (
-    <div className="rounded-2xl border border-[var(--border)] bg-[var(--color-surface)] p-3">
-      <p className="text-xs font-black uppercase text-[var(--color-secondary-text)]">{label}</p>
-      <p className={tone === "warning" ? "mt-1 text-lg font-black text-[var(--color-warning-strong)]" : "mt-1 text-lg font-black text-[var(--color-heading)]"}>{value}</p>
+    <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] px-3 py-2">
+      <p className="text-[11px] font-medium text-[var(--muted)]">{label}</p>
+      <p
+        className={
+          tone === "warning"
+            ? "mt-0.5 text-sm font-semibold tabular-nums text-[var(--color-warning-strong)]"
+            : "mt-0.5 text-sm font-semibold tabular-nums text-[var(--text)]"
+        }
+      >
+        {value}
+      </p>
     </div>
   );
 }

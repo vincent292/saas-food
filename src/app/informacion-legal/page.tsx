@@ -14,8 +14,6 @@ export default function LegalInformationPage() {
         <dl className="grid gap-3 sm:grid-cols-[12rem_1fr]">
           <dt className="font-black text-[var(--primary)]">Nombre comercial/legal</dt>
           <dd>Yopido</dd>
-          <dt className="font-black text-[var(--primary)]">NIT</dt>
-          <dd>8039368352</dd>
           <dt className="font-black text-[var(--primary)]">Domicilio</dt>
           <dd>Avenida América, Cochabamba, Cochabamba 2500, Bolivia</dd>
           <dt className="font-black text-[var(--primary)]">Actividad</dt>

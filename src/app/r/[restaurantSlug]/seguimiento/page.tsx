@@ -4,6 +4,7 @@ import { trackPublicOrderAction } from "@/app/r/actions";
 import { BrasaOrderLayout } from "@/components/public-menu/BrasaOrderLayout";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { RecoverOrderNotice } from "@/components/orders/RecoverOrderNotice";
 import { Input } from "@/components/ui/Input";
 import { IllustrationAsset } from "@/components/ui/IllustrationAsset";
 import { SectionTitle } from "@/components/ui/SectionTitle";
@@ -28,25 +29,20 @@ export default async function PublicTrackingLookupPage({
       <main className="mx-auto max-w-5xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
         <div className="grid gap-6 lg:grid-cols-[1fr_320px] lg:items-start">
           <div>
-            <SectionTitle title="Rastrear pedido" description="Ingresa tu número de pedido y WhatsApp para ver el avance por estados." />
+            <SectionTitle title="Rastrear pedido" description="Abre el enlace privado que recibiste al confirmar tu pedido." />
 
         {error ? (
           <div className="mt-5 rounded-2xl bg-[var(--color-danger-soft)] p-3 text-sm font-bold text-[var(--color-danger-strong)]">
-            {error === "not-found" ? "No encontramos un pedido con esos datos." : "Revisa el número de pedido y WhatsApp."}
+            Revisa que el enlace corresponda a un pedido de este restaurante.
           </div>
         ) : null}
 
         <Card className="mt-6">
           <form action={trackPublicOrderAction} className="grid gap-4">
-            <input name="restaurantId" type="hidden" value={restaurant.id} />
             <input name="restaurantSlug" type="hidden" value={restaurant.slug} />
             <label className="text-sm font-black">
-              Número de pedido
-              <Input className="mt-2" name="orderNumber" placeholder="Ej. P-601022" required />
-            </label>
-            <label className="text-sm font-black">
-              WhatsApp
-              <Input className="mt-2" name="customerPhone" placeholder="El mismo número usado en el pedido" required type="tel" />
+              Enlace de seguimiento
+              <Input className="mt-2" name="trackingLink" maxLength={600} required />
             </label>
             <Button className="min-h-12" type="submit">
               <Search className="h-4 w-4" />
@@ -54,6 +50,7 @@ export default async function PublicTrackingLookupPage({
             </Button>
           </form>
         </Card>
+        <div className="mt-5"><RecoverOrderNotice restaurantId={restaurant.id} /></div>
           </div>
           <Card className="overflow-hidden bg-[linear-gradient(180deg,var(--surface)_0%,var(--primary-light)_100%)] text-center">
             <IllustrationAsset className="mx-auto max-w-[260px]" name="orderStatus" priority sizes="260px" />

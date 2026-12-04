@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { Archive, Plus } from "lucide-react";
-import { archiveRestaurantAction, setOwnerAccountStatusAction, setRestaurantStatusAction } from "@/app/admin/actions";
+import { archiveRestaurantAction, setOwnerAccountStatusAction, setRestaurantStatusAction, setRestaurantVisibilityAction } from "@/app/admin/actions";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/Button";
 import { DataTable } from "@/components/ui/DataTable";
+import { PendingSubmitButton } from "@/components/ui/PendingSubmitButton";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 import { restaurantBusinessTypeLabel, restaurantCategoryLabel } from "@/lib/restaurant-directory-options";
 import { superadminService } from "@/lib/services/superadmin.service";
@@ -13,8 +14,9 @@ import { formatMoney } from "@/lib/utils/money";
 import { publicRestaurantPath } from "@/lib/utils/public-routes";
 import type { RestaurantStatus } from "@/types/restaurant.types";
 
-export default async function RestaurantsPage() {
-  const restaurants = await superadminService.listRestaurantOperations();
+export default async function RestaurantsPage({ searchParams }: { searchParams: Promise<{ visibility?: string }> }) {
+  const [restaurants, { visibility }] = await Promise.all([superadminService.listRestaurantOperations(), searchParams]);
+  const visibilityMessage = visibility === "public" ? "Visibilidad pública habilitada." : visibility === "private" ? "Restaurante oculto para clientes." : null;
 
   return (
     <AdminLayout active="/admin/restaurantes" title="Restaurantes">
@@ -34,10 +36,12 @@ export default async function RestaurantsPage() {
         description="Control de tenants, estado operativo, uso y acceso."
         title="Restaurantes"
       />
+      {visibilityMessage ? <p role="status" className="mt-4 text-sm font-semibold text-[var(--color-success-strong)]">{visibilityMessage}</p> : null}
+      {visibility === "error" ? <p role="alert" className="mt-4 text-sm font-semibold text-[var(--color-danger-strong)]">No se pudo guardar la visibilidad. Intenta nuevamente.</p> : null}
       <div className="mt-6">
         <DataTable
           emptyMessage="Todavia no hay restaurantes creados."
-          headers={["Restaurante", "Responsable", "Tarifa", "Presencia", "Uso 30d", "Estado", "Sesiones", "Acciones"]}
+          headers={["Restaurante", "Responsable", "Tarifa", "Publicación", "Presencia", "Uso 30d", "Estado", "Sesiones", "Acciones"]}
           rows={restaurants.map((restaurant) => [
             <div key={`${restaurant.id}-name`}>
               <p className="font-black">{restaurant.name}</p>
@@ -50,6 +54,19 @@ export default async function RestaurantsPage() {
             </div>,
             restaurant.ownerEmail || "Sin responsable",
             restaurant.planKey === "premium" ? "Full" : (restaurant.planKey ?? "sin tarifa"),
+            <div className="flex flex-col items-start gap-2" key={`${restaurant.id}-visibility`}>
+              <Badge className={restaurant.isPublic ? "bg-[var(--color-success-soft)] text-[var(--color-success-strong)]" : undefined}>
+                {restaurant.isPublic ? restaurant.status === "active" ? "Visible" : "Al activar" : "Privado"}
+              </Badge>
+              <form action={setRestaurantVisibilityAction}>
+                <input name="restaurantId" type="hidden" value={restaurant.id} />
+                <input name="visibility" type="hidden" value={restaurant.isPublic ? "private" : "public"} />
+                <PendingSubmitButton aria-label={`${restaurant.isPublic ? "Ocultar" : "Publicar"} ${restaurant.name}`} pendingLabel="Guardando…" variant="secondary">
+                  {restaurant.isPublic ? "Ocultar" : "Publicar"}
+                </PendingSubmitButton>
+              </form>
+              {!restaurant.isPublic ? <Link className="text-sm font-semibold underline" href={`/admin/restaurantes/${restaurant.id}/catalogo-privado`}>Ver catálogo</Link> : null}
+            </div>,
             <div key={`${restaurant.id}-presence`}>
               <p className={restaurant.publicPresenceStatus === "ready" ? "font-black text-[var(--color-success-strong)]" : restaurant.publicPresenceStatus === "critical" ? "font-black text-[var(--color-danger-strong)]" : "font-black text-[var(--color-warning-strong)]"}>
                 {restaurant.publicPresenceScore}% listo

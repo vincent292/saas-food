@@ -3046,7 +3046,7 @@ async function getSavedCheckoutProfile(
   }
 
   const rows = recordArray(data);
-  const customerName = rows.map((row) => stringValue(row.customer_name)?.trim()).find(Boolean) ?? null;
+  const customerName = rows.map((row) => normalizeCheckoutCustomerName(stringValue(row.customer_name))).find(Boolean) ?? null;
   const addresses: SavedDeliveryAddress[] = [];
   const seenAddresses = new Set<string>();
 
@@ -3067,7 +3067,7 @@ async function getSavedCheckoutProfile(
 
     seenAddresses.add(key);
     addresses.push({
-      customerName: stringValue(row.customer_name)?.trim() || null,
+      customerName: normalizeCheckoutCustomerName(stringValue(row.customer_name)),
       address,
       addressDetail,
       latitude,
@@ -3102,14 +3102,15 @@ async function beginDraftCheckout(
   }
 
   const profile = await getSavedCheckoutProfile(supabase, row.from_phone, draft.restaurant_id);
-  await updateOpenDraft(supabase, conversation.id, {
+  const updated = await updateOpenDraft(supabase, conversation.id, {
     checkout_step: "order_type",
     status: "open",
-    customer_name: draft.customer_name ?? profile.customerName,
-    payment_method: null,
-    payment_receipt_url: null,
-    payment_receipt_media_id: null,
+    customer_name: normalizeCheckoutCustomerName(draft.customer_name) ?? profile.customerName,
   });
+  if (draft.order_type && (draft.order_type === "pickup" ? settings.pickup_enabled : settings.delivery_enabled)) {
+    await continueAfterCompactCheckout(supabase, row, conversation, updated, true);
+    return;
+  }
   await updateConversationState(supabase, conversation.id, "drafting_order", "awaiting_order_type", row.message_id);
   await sendCheckoutGuide(supabase, row.from_phone, settings, draft.restaurant_id, profile);
 }
@@ -3248,7 +3249,7 @@ async function applySavedDeliveryAddressShortcut(
     delivery_latitude: savedAddress.latitude,
     delivery_longitude: savedAddress.longitude,
     delivery_maps_url: savedAddress.mapsUrl,
-    customer_name: draft.customer_name ?? savedAddress.customerName ?? profile.customerName,
+    customer_name: normalizeCheckoutCustomerName(draft.customer_name) ?? savedAddress.customerName ?? profile.customerName,
   });
 
   if (!hasCoordinates) {
@@ -3280,7 +3281,7 @@ async function selectDraftOrderType(
     return;
   }
 
-  await updateOpenDraft(supabase, conversation.id, {
+  const updated = await updateOpenDraft(supabase, conversation.id, {
     order_type: orderType,
     checkout_step: "fulfillment",
     ...(orderType === "pickup"
@@ -3296,11 +3297,7 @@ async function selectDraftOrderType(
         }
       : {}),
   });
-  if (settings) {
-    await sendCheckoutGuide(supabase, row.from_phone, settings, draft.restaurant_id);
-    return;
-  }
-  await sendFulfillmentPicker(row.from_phone);
+  await continueAfterCompactCheckout(supabase, row, conversation, updated, true);
 }
 
 async function sendFulfillmentPicker(to: string) {
@@ -3370,18 +3367,7 @@ async function continueAfterFulfillmentTime(
   conversation: WhatsAppConversationRow,
   draft: WhatsAppOrderDraftRow,
 ) {
-  if (draft.order_type === "delivery") {
-    await updateOpenDraft(supabase, conversation.id, { checkout_step: "location" });
-    await sendConfiguredLocationRequest(
-      supabase,
-      row.from_phone,
-      draft.restaurant_id,
-      "Comparte tu ubicacion exacta desde WhatsApp. Asi calculamos delivery, distancia y si corresponde prepago QR.",
-    );
-    return;
-  }
-
-  await askCustomerName(supabase, row.from_phone, conversation.id);
+  await continueAfterCompactCheckout(supabase, row, conversation, draft, true);
 }
 
 async function sendDeliveryAddressRequest(to: string, intro = "Perfecto, ya tengo tu ubicacion.") {
@@ -3414,17 +3400,7 @@ async function consumeDraftInput(
     }
   }
 
-  if (draft.checkout_step === "location") {
-    if (row.message_type !== "location") {
-      await sendConfiguredLocationRequest(
-        supabase,
-        row.from_phone,
-        draft.restaurant_id,
-        "Necesito que compartas la ubicacion usando el boton de WhatsApp para calcular el delivery.",
-      );
-      return true;
-    }
-
+  if (draft.checkout_step === "location" && row.message_type === "location") {
     const location = objectValue(objectValue(row.payload.message).location);
     const latitude = Number(location.latitude);
     const longitude = Number(location.longitude);
@@ -3464,6 +3440,11 @@ async function consumeDraftInput(
   }
 
   if (await applyCompactCheckoutInput(supabase, row, conversation, draft, text)) {
+    return true;
+  }
+
+  if (draft.checkout_step === "location") {
+    await continueAfterCompactCheckout(supabase, row, conversation, draft, true);
     return true;
   }
 
@@ -3520,11 +3501,12 @@ async function consumeDraftInput(
   }
 
   if (draft.checkout_step === "name") {
-    if (text.length < 2 || text.length > 120) {
-      await sendWhatsAppTextMessage({ to: row.from_phone, body: "Escribe el nombre para registrar el pedido." });
+    const customerName = normalizeCheckoutCustomerName(text);
+    if (!customerName) {
+      await sendWhatsAppTextMessage({ to: row.from_phone, body: "¿A qué nombre registramos el pedido? Por ejemplo: Ana Pérez." });
       return true;
     }
-    const updated = await updateOpenDraft(supabase, conversation.id, { customer_name: text });
+    const updated = await updateOpenDraft(supabase, conversation.id, { customer_name: customerName });
     await continueAfterCustomerName(supabase, row, conversation, updated);
     return true;
   }
@@ -3547,7 +3529,7 @@ async function consumeDraftInput(
       invoice_document_number: invoiceFields.documentNumber,
       invoice_name: invoiceFields.name,
     });
-    await moveDraftToPayment(supabase, row, conversation, updated);
+    await continueAfterCompactCheckout(supabase, row, conversation, updated, true);
     return true;
   }
 
@@ -3599,7 +3581,7 @@ async function applyCompactCheckoutInput(
   }
 
   const patch: JsonObject = { status: "open" };
-  let fulfillmentResolved = Boolean(input.fulfillment);
+  let fulfillmentResolved = Boolean(input.fulfillment) || !["catalog", "order_type", "fulfillment", "schedule"].includes(draft.checkout_step);
   let savedAddress: SavedDeliveryAddress | null = null;
   let savedProfile: SavedCheckoutProfile | null = null;
   if (requestedOrderType === "delivery" && input.customerAddress) {
@@ -3673,7 +3655,7 @@ async function applyCompactCheckoutInput(
     patch.delivery_latitude = savedAddress.latitude;
     patch.delivery_longitude = savedAddress.longitude;
     patch.delivery_maps_url = savedAddress.mapsUrl;
-    if (!input.customerName && !draft.customer_name && (savedAddress.customerName || savedProfile?.customerName)) {
+    if (!input.customerName && !normalizeCheckoutCustomerName(draft.customer_name) && (savedAddress.customerName || savedProfile?.customerName)) {
       patch.customer_name = savedAddress.customerName ?? savedProfile?.customerName ?? null;
     }
   } else if (requestedOrderType === "delivery" && input.customerAddress) {
@@ -3750,7 +3732,7 @@ async function continueAfterCompactCheckout(
     }
   }
 
-  if (!draft.customer_name?.trim()) {
+  if (!normalizeCheckoutCustomerName(draft.customer_name)) {
     await askCustomerName(supabase, row.from_phone, conversation.id);
     return;
   }
@@ -3840,30 +3822,31 @@ async function goBackInDraft(
   }
 
   if (draft.checkout_step === "fulfillment") {
+    await updateOpenDraft(supabase, conversation.id, { order_type: null });
     await beginDraftCheckout(supabase, row, conversation);
     return true;
   }
 
   if (draft.checkout_step === "schedule") {
     await updateOpenDraft(supabase, conversation.id, { checkout_step: "fulfillment", requested_fulfillment_at: null });
-    await selectDraftOrderType(supabase, row, conversation, draft.order_type ?? "delivery");
+    await sendFulfillmentPicker(row.from_phone);
     return true;
   }
 
   if (draft.checkout_step === "location") {
     await updateOpenDraft(supabase, conversation.id, { checkout_step: "fulfillment" });
-    await selectDraftOrderType(supabase, row, conversation, "delivery");
+    await sendFulfillmentPicker(row.from_phone);
     return true;
   }
 
   if (draft.checkout_step === "address") {
-    await updateOpenDraft(supabase, conversation.id, {
+    const updated = await updateOpenDraft(supabase, conversation.id, {
       checkout_step: "location",
       delivery_latitude: null,
       delivery_longitude: null,
       delivery_maps_url: null,
     });
-    await continueAfterFulfillmentTime(supabase, row, conversation, { ...draft, order_type: "delivery" });
+    await continueAfterFulfillmentTime(supabase, row, conversation, updated);
     return true;
   }
 
@@ -3919,23 +3902,7 @@ async function continueAfterCustomerName(
   conversation: WhatsAppConversationRow,
   draft: WhatsAppOrderDraftRow,
 ) {
-  const settings = draft.restaurant_id ? await getRestaurantSettings(supabase, draft.restaurant_id) : null;
-  if (settings?.invoice_enabled) {
-    await updateOpenDraft(supabase, conversation.id, { checkout_step: "invoice" });
-    await sendWhatsAppInteractiveButtons({
-      to: row.from_phone,
-      body: "Necesitas factura?",
-      buttons: [
-        { id: "INVOICE:NO", title: "Sin factura" },
-        { id: "INVOICE:YES", title: "Quiero factura" },
-        { id: "DRAFT_CANCEL", title: "Cancelar" },
-      ],
-    });
-    return;
-  }
-
-  const updated = await updateOpenDraft(supabase, conversation.id, { invoice_required: false });
-  await moveDraftToPayment(supabase, row, conversation, updated);
+  await continueAfterCompactCheckout(supabase, row, conversation, draft, true);
 }
 
 async function selectDraftInvoice(
@@ -3962,7 +3929,7 @@ async function selectDraftInvoice(
     });
     return;
   }
-  await moveDraftToPayment(supabase, row, conversation, updated);
+  await continueAfterCompactCheckout(supabase, row, conversation, updated, true);
 }
 
 async function moveDraftToPayment(
@@ -4116,7 +4083,7 @@ async function showDraftConfirmation(
     await sendWhatsAppInteractiveButtons({
       to: row.from_phone,
       body:
-        `Revisa tu pedido en ${quote.restaurant.name}\n\n${formatDraftItems(draft)}\n\n` +
+        `Revisa tu pedido en ${quote.restaurant.name}\nCliente: ${draft.customer_name}\n\n${formatDraftItems(draft)}\n\n` +
         `Entrega: ${formatDraftFulfillment(draft)}\n` +
         `${quote.deliveryPolicy ? `Distancia: ${quote.deliveryPolicy.distanceKm.toFixed(1)} km${quote.deliveryPolicy.zoneName ? `\nZona: ${quote.deliveryPolicy.zoneName}` : ""}\nDelivery: Bs ${formatMoney(quote.deliveryPolicy.deliveryFee)}\n` : ""}` +
         `Pago: ${draft.payment_method === "qr" ? "QR bancario de uso único; confirmación automática" : "Efectivo"}\n` +
@@ -4303,7 +4270,7 @@ async function validateDraftOrder(
   if ((draft.order_type === "delivery" && !settings.delivery_enabled) || (draft.order_type === "pickup" && !settings.pickup_enabled)) {
     throw new Error("order-type-disabled");
   }
-  if (!draft.customer_name?.trim()) {
+  if (!normalizeCheckoutCustomerName(draft.customer_name)) {
     throw new Error("customer-name-required");
   }
   if (draft.invoice_required && (!draft.invoice_document_type || !draft.invoice_document_number || !draft.invoice_name)) {
@@ -5591,17 +5558,18 @@ function parseCompactCheckoutInput(text: string, draft?: WhatsAppOrderDraftRow):
   const paymentMethod = parsePaymentMethodText(readTaggedSegment(segments, ["pago", "forma de pago"]) ?? normalized);
   const invoiceRequired = invoiceFields ? true : parseInvoicePreferenceText(readTaggedSegment(segments, ["factura"]) ?? normalized);
   const fulfillment = parseFulfillmentText(taggedTime ?? normalized, scheduledLocalInput);
-  const taggedName = readTaggedSegment(segments, ["cliente", "nombre cliente", "a nombre de"]);
+  const taggedName = readTaggedSegment(segments, ["cliente", "nombre cliente", "a nombre de", ...(!invoiceFields ? ["nombre"] : [])]);
   const taggedAddress = readTaggedSegment(segments, ["calle", "direccion", "dir", "ubicacion"]);
   const taggedReference = readTaggedSegment(segments, ["referencia", "ref", "detalle", "indicacion"]);
   const targetOrderType = orderType ?? draft?.order_type ?? null;
   const leftovers = segments.filter((segment) => !isRecognizedCheckoutSegment(segment));
-  let customerName = taggedName ? truncate(taggedName, 120) : null;
+  let customerName = normalizeCheckoutCustomerName(taggedName);
+  const leftoverName = leftovers.map(normalizeCheckoutCustomerName).find(Boolean) ?? null;
   let customerAddress = taggedAddress ? truncate(taggedAddress, 240) : null;
   let customerAddressDetail = taggedReference ? normalizeOptionalText(taggedReference, 180) : null;
 
-  if (!customerName && draft?.checkout_step === "name" && leftovers[0]) {
-    customerName = truncate(leftovers[0], 120);
+  if (!customerName && draft?.checkout_step === "name") {
+    customerName = leftoverName;
   }
 
   if (!invoiceFields && targetOrderType === "delivery") {
@@ -5609,7 +5577,7 @@ function parseCompactCheckoutInput(text: string, draft?: WhatsAppOrderDraftRow):
       customerAddress = truncate(leftovers[0], 240);
       customerAddressDetail = leftovers[1] ? normalizeOptionalText(leftovers[1], 180) : null;
     } else if (!customerAddress && leftovers.length >= 2 && orderType) {
-      customerName = customerName ?? truncate(leftovers[0], 120);
+      customerName = customerName ?? normalizeCheckoutCustomerName(leftovers[0]);
       customerAddress = truncate(leftovers[1], 240);
       customerAddressDetail = leftovers[2] ? normalizeOptionalText(leftovers[2], 180) : customerAddressDetail;
     }
@@ -5617,8 +5585,8 @@ function parseCompactCheckoutInput(text: string, draft?: WhatsAppOrderDraftRow):
     if (!customerAddressDetail && draft?.checkout_step === "address_detail" && leftovers[0]) {
       customerAddressDetail = normalizeOptionalText(leftovers[0], 180);
     }
-  } else if (!invoiceFields && !customerName && segments.length > 1 && leftovers[0]) {
-    customerName = truncate(leftovers[0], 120);
+  } else if (!invoiceFields && !customerName && segments.length > 1) {
+    customerName = leftoverName;
   }
 
   return {
@@ -5644,6 +5612,19 @@ function parseCompactCheckoutInput(text: string, draft?: WhatsAppOrderDraftRow):
     invoiceRequired: invoiceFields ? true : invoiceRequired,
     invoiceFields,
   };
+}
+
+function normalizeCheckoutCustomerName(value: string | null | undefined): string | null {
+  const candidate = value?.normalize("NFKC").trim()
+    .replace(/^(?:mi nombre es|me llamo|a nombre de)\s*:?\s+/iu, "")
+    .replace(/[^\S\r\n]+/gu, " ");
+  if (!candidate || candidate.length < 2 || candidate.length > 120) return null;
+  if (!/^\p{L}[\p{L}\p{M} .’'-]+$/u.test(candidate)) return null;
+  const normalized = normalizeForMatch(candidate);
+  if (/^(?:hola|buenas|gracias|si|no|ok|listo|claro|dale|volver|cancelar|menu|pedido|mi amiga|manana|hoy|en la noche|confirmo|confirmar)(?:\s*\.)?$/.test(normalized)) return null;
+  if (/^(?:confirmo|confirmar|cancelar) (?:(?:el|mi) )?pedido\b/.test(normalized)) return null;
+  if (/^(?:para |a las |quiero |necesito |puedes )/.test(normalized) || isRecognizedCheckoutSegment(candidate)) return null;
+  return candidate;
 }
 
 function parseOrderTypeText(value: string | null) {
@@ -5695,7 +5676,7 @@ function parseFulfillmentText(value: string | null, scheduledLocalInput: string 
   }
   const normalized = normalizeForMatch(value);
   const hasSchedule = /\b(programar|programado|mas tarde|a las|para las)\b/.test(normalized);
-  const hasNow = /\b(ahora|lo antes posible|cuanto antes|ya|inmediato)\b/.test(normalized);
+  const hasNow = /\b(ahora|a\s+hora|lo antes posible|cuanto antes|ya|inmediato)\b/.test(normalized);
   if (hasSchedule === hasNow) {
     return null;
   }
@@ -5761,14 +5742,14 @@ function isRecognizedCheckoutSegment(segment: string) {
   const normalized = normalizeForMatch(stripCheckoutLinePrefix(segment));
   return (
     !normalized ||
-    /\b(delivery|envio|enviar|domicilio|recojo|retiro|recoger|pickup|ahora|lo antes posible|programar|programado|efectivo|cash|qr|transferencia|sin factura|no factura|con factura|quiero factura)\b/.test(normalized) ||
+    /\b(delivery|envio|enviar|domicilio|recojo|retiro|recoger|pickup|ahora|a\s+hora|lo antes posible|programar|programado|efectivo|cash|qr|transferencia|sin factura|no factura|con factura|quiero factura)\b/.test(normalized) ||
     Boolean(parseScheduleInput(segment)) ||
     /^(cliente|nombre cliente|a nombre de|calle|direccion|dir|ubicacion|referencia|ref|detalle|indicacion|entrega|recibir|tipo de entrega|hora|cuando|tiempo|pago|forma de pago|factura|tipo|tipo documento|documento|numero|nro|nit|ci|nombre|razon social)\b/.test(normalized)
   );
 }
 
 function stripCheckoutLinePrefix(value: string) {
-  return value.replace(/^[^\w]+/, "").trim();
+  return value.replace(/^[^\p{L}\p{N}_]+/u, "").trim();
 }
 
 function normalizeOptionalText(value: string, maxLength: number) {
@@ -6033,40 +6014,45 @@ function formatLocalDateTimeInput(date: Date) {
 function parseScheduleInput(value: string) {
   const normalized = value.trim();
   const simple = normalizeForMatch(normalized);
-  const timeOnly = /^(?:(hoy|manana)\s+)?(\d{1,2}):(\d{2})$/.exec(simple);
+  const timeOnly = /^(?:(hoy|manana)\s+)?(?:(?:para\s+las|a\s+las)\s+)?(\d{1,2}):(\d{2})(?:\s*([ap])\.?\s*m\.?)?$/.exec(simple);
   if (timeOnly) {
     const dayOffset = timeOnly[1] === "manana" ? 1 : 0;
     const parts = zonedDateParts(new Date(Date.now() + dayOffset * 24 * 60 * 60 * 1000));
-    const hour = Number(timeOnly[2]);
+    const hour = parseCheckoutHour(timeOnly[2], timeOnly[4]);
     const minute = Number(timeOnly[3]);
-    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    if (hour === null || minute > 59) {
       return null;
     }
     return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}T${pad(hour)}:${pad(minute)}`;
   }
 
-  const match = /^(?:(\d{2})\/(\d{2})\/(\d{4})|(\d{4})-(\d{2})-(\d{2}))[ T](\d{2}):(\d{2})$/.exec(normalized);
+  const match = /^(?:(\d{2})\/(\d{2})\/(\d{4})|(\d{4})-(\d{2})-(\d{2}))[ t](\d{2}):(\d{2})(?:\s*([ap])\.?\s*m\.?)?$/.exec(simple);
   if (!match) {
     return null;
   }
   const year = Number(match[3] ?? match[4]);
   const month = Number(match[2] ?? match[5]);
   const day = Number(match[1] ?? match[6]);
-  const hour = Number(match[7]);
+  const hour = parseCheckoutHour(match[7], match[9]);
   const minute = Number(match[8]);
   const check = new Date(Date.UTC(year, month - 1, day));
   if (
     check.getUTCFullYear() !== year ||
     check.getUTCMonth() + 1 !== month ||
     check.getUTCDate() !== day ||
-    hour < 0 ||
-    hour > 23 ||
-    minute < 0 ||
+    hour === null ||
     minute > 59
   ) {
     return null;
   }
   return `${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${pad(minute)}`;
+}
+
+function parseCheckoutHour(value: string, meridiem?: string) {
+  const hour = Number(value);
+  if (!meridiem) return hour <= 23 ? hour : null;
+  if (hour < 1 || hour > 12) return null;
+  return hour % 12 + (meridiem === "p" ? 12 : 0);
 }
 
 function isLocalDateTimeWithinBusinessHours(value: string, hours: BusinessHourRow[]) {

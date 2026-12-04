@@ -1,5 +1,6 @@
 import { AlertTriangle, ChefHat, ClipboardList, PackageCheck, Table2, WalletCards } from "lucide-react";
 import { RestaurantRealtimeRefresh } from "@/components/realtime/RestaurantRealtimeRefresh";
+import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
 import { SectionTitle } from "@/components/ui/SectionTitle";
@@ -25,7 +26,7 @@ type DashboardSnapshot = {
 };
 
 function record(value: unknown) {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
 async function loadDashboardSnapshot(restaurantId: string): Promise<DashboardSnapshot> {
@@ -84,45 +85,59 @@ export async function RestaurantDashboard({ restaurantId, businessType }: { rest
   return (
     <div className="space-y-6">
       <RestaurantRealtimeRefresh restaurantId={restaurantId} scope="dashboard" />
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard icon={<WalletCards className="h-5 w-5" />} label="Ventas del día" value={formatMoney(snapshot.salesTotal)} detail="Pagadas hasta ahora" />
-        <StatCard icon={<ClipboardList className="h-5 w-5" />} label="Pedidos pendientes" value={String(snapshot.pendingOrders)} />
-        <StatCard icon={<ChefHat className="h-5 w-5" />} label={`En ${preparationTitle.toLowerCase()}`} value={String(snapshot.preparingOrders)} />
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <StatCard icon={<WalletCards className="h-4 w-4" />} label="Ventas del día" value={formatMoney(snapshot.salesTotal)} detail="Pagadas hasta ahora" />
+        <StatCard icon={<ClipboardList className="h-4 w-4" />} label="Pedidos pendientes" value={String(snapshot.pendingOrders)} detail="Por aprobar o revisar" />
+        <StatCard icon={<ChefHat className="h-4 w-4" />} label={`En ${preparationTitle.toLowerCase()}`} value={String(snapshot.preparingOrders)} detail="Preparación en curso" />
         <StatCard
-          icon={supportsTables ? <Table2 className="h-5 w-5" /> : <PackageCheck className="h-5 w-5" />}
+          icon={supportsTables ? <Table2 className="h-4 w-4" /> : <PackageCheck className="h-4 w-4" />}
           label={supportsTables ? "Mesas activas" : "Listos para entrega"}
           value={String(supportsTables ? snapshot.activeTables : snapshot.readyOrders)}
+          detail={supportsTables ? "Con consumo abierto" : "Esperando despacho"}
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2">
         <Card>
           <SectionTitle title="Productos disponibles" description={`${itemsLabel[0].toUpperCase()}${itemsLabel.slice(1)} activos del negocio.`} />
-          <div className="mt-4 space-y-3">
+          <div className="mt-4 divide-y divide-[var(--border)]">
             {snapshot.products.map((product, index) => (
-              <div className="flex items-center justify-between rounded-2xl bg-[var(--color-surface)] p-3" key={product.id}>
-                <span className="font-semibold">
-                  {index + 1}. {product.name}
+              <div className="flex items-center justify-between gap-3 py-2.5" key={product.id}>
+                <span className="flex min-w-0 items-center gap-2.5 text-sm font-medium text-[var(--text)]">
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[var(--color-surface)] text-xs font-semibold tabular-nums text-[var(--muted)]">
+                    {index + 1}
+                  </span>
+                  <span className="truncate">{product.name}</span>
                 </span>
-                <span className="text-sm text-[var(--color-secondary-text)]">{formatMoney(product.price)}</span>
+                <span className="shrink-0 text-sm font-semibold tabular-nums text-[var(--primary)]">{formatMoney(product.price)}</span>
               </div>
             ))}
-            {!snapshot.products.length ? <p className="rounded-2xl bg-[var(--color-surface)] p-4 text-sm text-[var(--color-secondary-text)]">Aún no hay productos cargados.</p> : null}
+            {!snapshot.products.length ? <p className="py-4 text-sm text-[var(--muted)]">Aún no hay productos cargados.</p> : null}
           </div>
         </Card>
 
         <Card>
-          <SectionTitle title="Alertas de inventario" description="Insumos bajo mínimo." />
-          <div className="mt-4 space-y-3">
+          <SectionTitle
+            action={snapshot.lowStock.length ? <Badge tone="warning">{snapshot.lowStock.length} alertas</Badge> : <Badge tone="success">Al día</Badge>}
+            title="Alertas de inventario"
+            description="Insumos por debajo del stock mínimo."
+          />
+          <div className="mt-4 space-y-2.5">
             {snapshot.lowStock.map((item) => (
-              <div className="flex items-center gap-3 rounded-2xl bg-[var(--color-warning-soft)] p-3 text-[var(--color-warning-strong)]" key={item.id}>
-                <AlertTriangle className="h-5 w-5" />
-                <span className="font-semibold">
-                  {item.name}: {item.currentStock} {item.unit}
+              <div
+                className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[rgb(217_119_6_/_0.22)] bg-[var(--color-warning-soft)] px-3.5 py-2.5 text-[var(--color-warning-strong)]"
+                key={item.id}
+              >
+                <span className="flex min-w-0 items-center gap-2.5 text-sm font-medium">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{item.name}</span>
+                </span>
+                <span className="shrink-0 text-xs font-semibold tabular-nums">
+                  {item.currentStock} {item.unit}
                 </span>
               </div>
             ))}
-            {!snapshot.lowStock.length ? <p className="rounded-2xl bg-[var(--color-surface)] p-4 text-sm text-[var(--color-secondary-text)]">Sin alertas de inventario.</p> : null}
+            {!snapshot.lowStock.length ? <p className="py-4 text-sm text-[var(--muted)]">Sin alertas de inventario.</p> : null}
           </div>
         </Card>
       </div>

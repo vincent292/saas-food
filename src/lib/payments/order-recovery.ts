@@ -14,3 +14,15 @@ export async function findRecoverableOrder(restaurantId: string, requestId: stri
   if (error) throw new BanecoError("bank-storage-unavailable");
   return data;
 }
+
+export async function canManageRecoveredOrder(orderId: string, trackingToken: string, recoveryKey: string) {
+  if (!/^[a-f0-9]{64}$/.test(recoveryKey)) return false;
+  const admin = createAdminClient();
+  if (!admin) return false;
+  const { data, error } = await admin.from("orders").select("id")
+    .eq("id", orderId)
+    .eq("tracking_token", trackingToken)
+    .eq("recovery_key_hash", orderRecoveryHash(recoveryKey))
+    .maybeSingle();
+  return !error && Boolean(data);
+}

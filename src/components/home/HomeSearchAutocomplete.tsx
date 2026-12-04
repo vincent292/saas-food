@@ -377,25 +377,29 @@ export function HomeSearchAutocomplete({
           )
         : null}
 
-      <form className="rounded-[1.3rem] border border-[var(--border)] bg-[var(--color-card)] p-1.5 shadow-[var(--shadow-primary)] sm:rounded-[1.55rem] sm:p-2" onSubmit={(event) => {
-        event.preventDefault();
-        openSearch();
-      }}>
+      <form
+        className="rounded-[var(--radius-card)] border border-white/15 bg-white p-1.5 shadow-[var(--shadow-primary)]"
+        onSubmit={(event) => {
+          event.preventDefault();
+          openSearch();
+        }}
+      >
         <div>
-          <label className="flex min-h-12 items-center gap-2 rounded-[1.1rem] bg-[var(--color-card)] pl-4 pr-1 text-[var(--color-heading)] transition focus-within:ring-4 focus-within:ring-[var(--accent-ring)] sm:min-h-14 sm:gap-3 sm:rounded-[1.3rem] sm:pl-5 sm:pr-1.5">
+          <label className="flex min-h-11 items-center gap-2.5 rounded-[var(--radius-control)] bg-white pl-3.5 pr-1 text-[var(--text)] transition focus-within:ring-2 focus-within:ring-[var(--primary)]/20">
+            <Search className="h-4 w-4 shrink-0 text-[var(--muted)]" />
             <input
               autoComplete="off"
-              className="h-10 min-w-0 flex-1 bg-transparent text-sm font-black outline-none placeholder:text-[var(--color-placeholder)] sm:h-11 sm:text-base"
+              className="h-10 min-w-0 flex-1 bg-transparent text-sm font-medium outline-none placeholder:text-[var(--muted)]"
               name="q"
               onChange={(event) => setQuery(event.target.value)}
               onFocus={openSearch}
-              placeholder="Locales, platos y productos"
+              placeholder="Buscar locales o productos…"
               value={query}
             />
             {query ? (
               <button
-                aria-label="Limpiar busqueda"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--primary)] text-white"
+                aria-label="Limpiar búsqueda"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-[var(--color-surface)] text-[var(--muted)] transition hover:text-[var(--text)]"
                 onClick={() => {
                   setQuery("");
                   openSearch();
@@ -405,46 +409,65 @@ export function HomeSearchAutocomplete({
                 <X className="h-4 w-4" />
               </button>
             ) : null}
-            <button aria-label="Abrir buscador" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--accent)] text-[var(--primary)] shadow-[var(--shadow-glow)] transition hover:bg-[#d9ff22] active:scale-95 sm:h-12 sm:w-12" onClick={openSearch} type="button">
-              <Search className="h-5 w-5" />
+            <button
+              aria-label="Abrir buscador"
+              className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[#12355B] px-3.5 text-xs font-medium text-white transition hover:bg-[#0B1F36] active:scale-[0.98]"
+              onClick={openSearch}
+              type="button"
+            >
+              <span>Buscar</span>
             </button>
           </label>
         </div>
       </form>
 
       {isOpen && typeof document !== "undefined" ? createPortal(
-        <div className="public-brand-theme fixed inset-0 z-[100] bg-[rgb(8_36_65_/_0.78)] p-0 text-[var(--color-heading)] backdrop-blur-md sm:p-6" data-public-theme={publicTheme} role="dialog" aria-modal="true" aria-label="Busqueda de negocios">
-          <div className={cn("relative mx-auto flex h-dvh w-full flex-col overflow-hidden bg-[var(--color-card)] shadow-[0_30px_90px_rgb(2_10_18_/_0.36)] sm:h-[min(88dvh,820px)] sm:max-w-6xl sm:rounded-[2rem]", isClosing ? "search-tv-exit" : "search-tv-enter")}>
-            <span className={cn("search-tv-line pointer-events-none absolute left-1/2 top-1/2 z-50 h-1 w-[72%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--accent)] shadow-[0_0_32px_rgb(199_240_0_/_0.88)]", isClosing && "search-tv-line-out")} />
-
-            <div className="sticky top-0 z-20 border-b border-white/12 bg-[linear-gradient(135deg,#082441_0%,#12355B_64%,#071E36_100%)] p-3 text-white shadow-[0_18px_55px_rgb(8_36_65_/_0.24)] backdrop-blur sm:p-5">
-              <div className="flex items-center gap-3">
-                <button className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/12 text-white shadow-lg ring-1 ring-white/16 transition hover:bg-white/18" onClick={closeSearch} type="button" aria-label="Cerrar busqueda">
-                  <X className="h-5 w-5" />
-                </button>
+        <div
+          className="public-brand-theme fixed inset-0 z-[100] bg-[rgb(8_23_41_/_0.64)] p-0 text-[var(--color-heading)] backdrop-blur-sm sm:p-6"
+          data-public-theme={publicTheme}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Búsqueda de negocios"
+        >
+          <div
+            className={cn(
+              "relative mx-auto flex h-dvh w-full flex-col overflow-hidden bg-[var(--color-card)] shadow-[var(--shadow-panel)] sm:h-[min(86dvh,780px)] sm:max-w-5xl sm:rounded-[var(--radius-dialog)] sm:border sm:border-[var(--border)]",
+              isClosing ? "search-tv-exit" : "search-tv-enter",
+            )}
+          >
+            <div className="sticky top-0 z-20 border-b border-white/10 bg-[#0B1F36] p-3.5 text-white sm:p-5">
+              <div className="flex items-center gap-2.5">
                 <form className="min-w-0 flex-1" onSubmit={submitSearch}>
-                  <label className="flex min-h-14 items-center gap-3 rounded-[1.35rem] border border-white/20 bg-[var(--color-card)] px-4 text-[var(--color-heading)] shadow-[0_18px_45px_rgb(2_10_18_/_0.16)] focus-within:border-[var(--accent)] focus-within:ring-4 focus-within:ring-[var(--accent-ring)]">
-                    <Search className="h-5 w-5 shrink-0 text-[var(--primary)]" />
+                  <label className="flex min-h-11 items-center gap-2.5 rounded-[var(--radius-control)] border border-white/15 bg-white px-3.5 text-[var(--text)] shadow-xs focus-within:ring-2 focus-within:ring-[#C7F000]">
+                    <Search className="h-4 w-4 shrink-0 text-[var(--muted)]" />
                     <input
                       ref={searchInputRef}
                       autoComplete="off"
-                      className="min-w-0 flex-1 bg-transparent text-base font-black outline-none placeholder:text-[var(--color-placeholder)]"
+                      className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none placeholder:text-[var(--muted)]"
                       onChange={(event) => setQuery(event.target.value)}
-                      placeholder="Ej: hamburguesas, ropa, farmacia..."
+                      placeholder="Ej: hamburguesas, pizza, farmacia…"
                       value={query}
                     />
                     {query ? (
-                      <button aria-label="Limpiar busqueda" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--primary)] text-white shadow-sm" onClick={() => setQuery("")} type="button">
-                        <X className="h-4 w-4" />
+                      <button aria-label="Limpiar búsqueda" className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[var(--color-surface)] text-[var(--muted)] hover:text-[var(--text)]" onClick={() => setQuery("")} type="button">
+                        <X className="h-3.5 w-3.5" />
                       </button>
                     ) : null}
                   </label>
                 </form>
+                <button
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-[var(--radius-control)] border border-white/15 bg-white/10 text-white transition hover:bg-white/15"
+                  onClick={closeSearch}
+                  type="button"
+                  aria-label="Cerrar búsqueda"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
 
-              <div className="mt-3 grid gap-2 lg:grid-cols-[220px_180px_minmax(0,1fr)] lg:items-center">
-                <label className="flex min-h-12 items-center gap-2 rounded-full border border-white/22 bg-white/12 px-4 text-sm font-black text-white ring-1 ring-white/10">
-                  <MapPin className="h-4 w-4 shrink-0" />
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <label className="flex min-h-9 items-center gap-2 rounded-[var(--radius-control)] border border-white/15 bg-white/10 px-3 text-xs font-medium text-white">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-[#C7F000]" />
                   <select
                     className="min-w-0 flex-1 bg-transparent outline-none"
                     onChange={(event) => {
@@ -453,9 +476,9 @@ export function HomeSearchAutocomplete({
                     }}
                     value={location}
                   >
-                    <option value="">Todas las ciudades</option>
+                    <option className="text-[#0F172A]" value="">Todas las ciudades</option>
                     {locations.map((item) => (
-                      <option key={item} value={item}>
+                      <option className="text-[#0F172A]" key={item} value={item}>
                         {item}
                       </option>
                     ))}
@@ -463,8 +486,10 @@ export function HomeSearchAutocomplete({
                 </label>
                 <button
                   className={cn(
-                    "inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-xs font-black shadow-[var(--shadow-glow)] transition active:scale-95",
-                    autoLocationStatus === "denied" || autoLocationStatus === "unavailable" ? "bg-white/14 text-white ring-1 ring-white/18" : "bg-[var(--accent)] text-[var(--primary)]",
+                    "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-3 text-xs font-semibold transition active:scale-[0.98]",
+                    autoLocationStatus === "denied" || autoLocationStatus === "unavailable"
+                      ? "border border-white/15 bg-white/10 text-white"
+                      : "bg-[#C7F000] text-[#0B1F36] hover:bg-[#d4f731]",
                   )}
                   disabled={autoLocationStatus === "detecting"}
                   onClick={requestUserLocation}
@@ -474,10 +499,15 @@ export function HomeSearchAutocomplete({
                   {nearbyStatusLabel}
                 </button>
 
-                <div className="flex gap-2 overflow-x-auto pb-1 lg:justify-end">
+                <div className="flex flex-1 gap-1.5 overflow-x-auto pb-0.5 lg:justify-end">
                   {popularChips.map((chip) => (
-                    <button className="inline-flex shrink-0 items-center gap-2 rounded-full border border-white/16 bg-white/10 px-3 py-2 text-xs font-black text-white shadow-sm transition hover:bg-white/16" key={chip} onClick={() => setQuery(chip)} type="button">
-                      <Clock3 className="h-3.5 w-3.5 text-[var(--accent)]" />
+                    <button
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-white/12 bg-white/[0.06] px-2.5 py-1.5 text-xs font-medium text-white/85 transition hover:bg-white/12"
+                      key={chip}
+                      onClick={() => setQuery(chip)}
+                      type="button"
+                    >
+                      <Clock3 className="h-3 w-3 text-[#C7F000]" />
                       {chip}
                     </button>
                   ))}
@@ -485,13 +515,19 @@ export function HomeSearchAutocomplete({
               </div>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--color-background)] p-3 sm:p-5">
+            <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--color-background)] p-4 sm:p-5">
               <div className="mb-4 flex items-end justify-between gap-3">
                 <div>
-                  <p className="text-xs font-black uppercase tracking-[0.16em] text-[var(--primary)]">Busqueda en tiempo real</p>
-                  <h2 className="mt-1 text-2xl font-black sm:text-3xl">{needle ? `Resultados para "${query}"` : userPosition ? "Restaurantes cerca de ti" : "Lo mas buscado cerca de ti"}</h2>
+                  <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">Búsqueda en tiempo real</p>
+                  <h2 className="mt-0.5 text-lg font-semibold tracking-[-0.02em] text-[var(--text)] sm:text-xl">
+                    {needle ? `Resultados para "${query}"` : userPosition ? "Locales cerca de ti" : "Lo más buscado"}
+                  </h2>
                 </div>
-                <Link className="hidden rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-black text-[var(--primary)] shadow-[var(--shadow-glow)] sm:inline-flex" href={directoryHref({ query, location })} onClick={() => setIsOpen(false)}>
+                <Link
+                  className="hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--color-surface)] sm:inline-flex"
+                  href={directoryHref({ query, location })}
+                  onClick={() => setIsOpen(false)}
+                >
                   Ver todos
                 </Link>
               </div>
@@ -499,46 +535,60 @@ export function HomeSearchAutocomplete({
               {isPending ? (
                 <SearchSkeleton />
               ) : hasResults ? (
-                <div className="grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)]">
+                <div className="grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(300px,0.75fr)]">
                   <div className="grid gap-4">
-                    <SearchSection title={userPosition ? "Restaurantes mas cercanos" : needle ? "Restaurantes" : "Restaurantes mas visitados"} count={filteredRestaurants.length}>
+                    <SearchSection title={userPosition ? "Locales más cercanos" : needle ? "Locales" : "Más visitados"} count={filteredRestaurants.length}>
                       {filteredRestaurants.map((card) => (
-                        <Link className="grid grid-cols-[64px_minmax(0,1fr)_32px] items-center gap-3 rounded-[1.25rem] bg-[var(--surface)] p-2 text-[var(--color-heading)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--color-hover)]" href={publicRestaurantPath(card.restaurant.slug)} key={card.restaurant.id} onClick={() => setIsOpen(false)}>
-                          <span className="grid h-16 w-16 place-items-center overflow-hidden rounded-2xl bg-[var(--primary)] text-sm font-black text-white">
+                        <Link
+                          className="grid grid-cols-[52px_minmax(0,1fr)_24px] items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-2.5 text-[var(--text)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface)]"
+                          href={publicRestaurantPath(card.restaurant.slug)}
+                          key={card.restaurant.id}
+                          onClick={() => setIsOpen(false)}
+                        >
+                          <span className="grid h-13 w-13 place-items-center overflow-hidden rounded-lg bg-[var(--primary)] text-xs font-semibold text-white">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img alt={card.restaurant.name} className="h-full w-full object-cover" src={imageSrc(card.restaurant.logoUrl || card.restaurant.bannerUrl)} />
                           </span>
                           <span className="min-w-0">
-                            <span className="block truncate text-sm font-black">{card.restaurant.name}</span>
-                            <span className="mt-0.5 block truncate text-xs font-semibold text-[var(--muted)]">
-                              {card.primaryCategoryLabel} {card.restaurant.city ? `- ${card.restaurant.city}` : ""}
+                            <span className="block truncate text-sm font-semibold">{card.restaurant.name}</span>
+                            <span className="mt-0.5 block truncate text-xs text-[var(--muted)]">
+                              {card.primaryCategoryLabel} {card.restaurant.city ? `· ${card.restaurant.city}` : ""}
                             </span>
                             <span className="mt-1 flex flex-wrap gap-1.5">
                               {typeof card.distanceKm === "number" ? (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-black text-[var(--primary)]">
+                                <span className="inline-flex items-center gap-1 rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-ink)]">
                                   <MapPin className="h-3 w-3" />
                                   {formatDistance(card.distanceKm)}
                                 </span>
                               ) : null}
-                              {card.orders30d ? <span className="inline-flex rounded-full bg-[var(--primary-light)] px-2 py-0.5 text-[10px] font-black text-[var(--primary)]">{card.orders30d} pedidos</span> : null}
+                              {card.orders30d ? (
+                                <span className="inline-flex rounded bg-[var(--primary-light)] px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-[var(--primary)]">
+                                  {card.orders30d} pedidos
+                                </span>
+                              ) : null}
                             </span>
                           </span>
-                          <ArrowRight className="h-4 w-4 text-[var(--accent)]" />
+                          <ArrowRight className="h-4 w-4 text-[var(--muted)]" />
                         </Link>
                       ))}
                     </SearchSection>
 
-                    <SearchSection title={needle ? "Platos" : "Platos mas pedidos"} count={filteredDishes.length}>
+                    <SearchSection title={needle ? "Productos" : "Productos más pedidos"} count={filteredDishes.length}>
                       {filteredDishes.map((dish) => (
-                        <Link className="grid grid-cols-[88px_minmax(0,1fr)_auto] items-center gap-3 rounded-[1.35rem] bg-[var(--surface)] p-2 text-[var(--color-heading)] shadow-sm ring-1 ring-[var(--border)] transition hover:-translate-y-0.5 hover:bg-[var(--accent-soft)]" href={publicRestaurantPath(dish.restaurantSlug)} key={dish.id} onClick={() => setIsOpen(false)}>
+                        <Link
+                          className="grid grid-cols-[68px_minmax(0,1fr)_auto] items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface)]"
+                          href={publicRestaurantPath(dish.restaurantSlug)}
+                          key={dish.id}
+                          onClick={() => setIsOpen(false)}
+                        >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img alt={dish.name} className="h-20 w-[88px] rounded-[1.15rem] object-cover" src={imageSrc(dish.imageUrl)} />
+                          <img alt={dish.name} className="h-16 w-[68px] rounded-md object-cover" src={imageSrc(dish.imageUrl)} />
                           <span className="min-w-0">
-                            <span className="block line-clamp-1 text-base font-black">{dish.name}</span>
-                            <span className="mt-0.5 block truncate text-sm font-semibold text-[var(--muted)]">{dish.restaurantName}</span>
-                            <span className="mt-2 inline-flex rounded-full bg-[var(--primary-light)] px-2.5 py-1 text-xs font-black text-[var(--primary)]">{formatMoney(dish.price)}</span>
+                            <span className="block line-clamp-1 text-sm font-semibold">{dish.name}</span>
+                            <span className="mt-0.5 block truncate text-xs text-[var(--muted)]">{dish.restaurantName}</span>
+                            <span className="mt-1.5 inline-flex text-xs font-semibold tabular-nums text-[var(--primary)]">{formatMoney(dish.price)}</span>
                           </span>
-                          <span className="grid h-11 w-11 place-items-center rounded-full bg-[var(--accent)] text-[var(--primary)] shadow-[var(--shadow-glow)]">
+                          <span className="grid h-8 w-8 place-items-center rounded-md bg-[var(--primary-light)] text-[var(--primary)]">
                             <ArrowRight className="h-4 w-4" />
                           </span>
                         </Link>
@@ -552,40 +602,48 @@ export function HomeSearchAutocomplete({
                         {filteredBusinessTypes.map((businessType) => (
                           <Link
                             className={cn(
-                              "inline-flex min-w-0 items-center gap-3 rounded-[1.1rem] border border-[var(--border)] bg-[var(--surface)] p-3 text-sm font-black text-[var(--color-heading)] shadow-sm transition hover:bg-[var(--accent-soft)]",
+                              "inline-flex min-w-0 items-center gap-2.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-2.5 text-xs font-semibold text-[var(--text)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface)]",
                               businessType.count ? "" : "opacity-60",
                             )}
                             href={directoryHref({ query, location, businessType: businessType.value })}
                             key={businessType.value}
                             onClick={() => setIsOpen(false)}
                           >
-                            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[var(--accent)] text-[var(--primary)]">
-                              <Store className="h-5 w-5" />
+                            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-[var(--primary-light)] text-[var(--primary)]">
+                              <Store className="h-4 w-4" />
                             </span>
                             <span className="min-w-0">
                               <span className="block truncate">{businessType.label}</span>
-                              <span className="block text-xs font-semibold text-[var(--muted)]">{businessType.count || "Sin"} locales</span>
+                              <span className="block font-normal text-[var(--muted)]">{businessType.count || "Sin"} locales</span>
                             </span>
                           </Link>
                         ))}
                       </div>
                     </SearchSection>
 
-                    <SearchSection title={needle ? "Categorias" : "Categorias destacadas"} count={filteredCategories.length}>
-                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-2">
+                    <SearchSection title={needle ? "Categorías" : "Categorías destacadas"} count={filteredCategories.length}>
+                      <div className="grid grid-cols-2 gap-2">
                         {filteredCategories.map((category) => (
-                          <Link className={cn("inline-flex min-w-0 items-center gap-3 rounded-[1.1rem] border border-[var(--border)] bg-[var(--surface)] p-3 text-sm font-black text-[var(--color-heading)] shadow-sm transition hover:bg-[var(--accent-soft)]", category.count ? "" : "opacity-60")} href={directoryHref({ query, location, category: category.value, businessType: category.businessType })} key={category.value} onClick={() => setIsOpen(false)}>
-                            <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-2xl bg-[var(--accent)]">
+                          <Link
+                            className={cn(
+                              "inline-flex min-w-0 items-center gap-2.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-2.5 text-xs font-semibold text-[var(--text)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface)]",
+                              category.count ? "" : "opacity-60",
+                            )}
+                            href={directoryHref({ query, location, category: category.value, businessType: category.businessType })}
+                            key={category.value}
+                            onClick={() => setIsOpen(false)}
+                          >
+                            <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-md bg-[var(--primary-light)] text-[var(--primary)]">
                               {category.imageUrl ? (
                                 // eslint-disable-next-line @next/next/no-img-element
                                 <img alt={category.label} className="h-full w-full object-cover" src={imageSrc(category.imageUrl)} />
                               ) : (
-                                <Utensils className="h-5 w-5" />
+                                <Utensils className="h-4 w-4" />
                               )}
                             </span>
                             <span className="min-w-0">
                               <span className="block truncate">{category.label}</span>
-                              <span className="block text-xs font-semibold text-[var(--muted)]">{category.count || "Sin"} locales</span>
+                              <span className="block font-normal text-[var(--muted)]">{category.count || "Sin"} locales</span>
                             </span>
                           </Link>
                         ))}
@@ -594,13 +652,13 @@ export function HomeSearchAutocomplete({
                   </div>
                 </div>
               ) : (
-                <div className="grid min-h-[360px] place-items-center rounded-[1.5rem] bg-[var(--surface)] p-8 text-center shadow-sm ring-1 ring-[var(--border)]">
+                <div className="grid min-h-[300px] place-items-center rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-8 text-center">
                   <div>
-                    <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-[var(--primary-light)] text-[var(--primary)]">
-                      <Store className="h-7 w-7" />
+                    <div className="mx-auto grid h-12 w-12 place-items-center rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--color-surface)] text-[var(--primary)]">
+                      <Store className="h-5 w-5" />
                     </div>
-                    <p className="mt-4 text-lg font-black text-[var(--color-heading)]">Sin resultados rapidos</p>
-                    <p className="mt-1 text-sm font-semibold text-[var(--muted)]">Prueba con otro producto, rubro, categoria o ciudad.</p>
+                    <p className="mt-4 text-base font-semibold text-[var(--text)]">Sin resultados rápidos</p>
+                    <p className="mt-1 text-sm text-[var(--muted)]">Prueba con otro producto, rubro, categoría o ciudad.</p>
                   </div>
                 </div>
               )}

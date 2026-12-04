@@ -23,18 +23,20 @@ function clientFor(rows, user = { id: userId, user_metadata: {} }, operational =
     auth: { getUser: async () => ({ data: { user }, error: null }) },
     rpc: async () => ({ data: "audit", error: null }),
     from(table) {
-      let data = rows[table] ?? [], single = false, updateValues = null, insertValues = null, head = false;
+      let data = rows[table] ?? [], single = false, updateValues = null, insertValues = null, upsertValues = null, head = false;
       if (operational && table === "orders") data = data.filter(row => !row.bank_checkout_hold);
       const query = {
         select(_columns, options) { head = options?.head === true; return query; }, order() { return query; }, limit() { return query; },
         or() { return query; }, gte() { return query; }, range(from,to) { data=data.slice(from,to+1);return query; },
         update(values) { updateValues = values; return query; },
+        upsert(values) { upsertValues = values; return query; },
         insert(values) { insertValues = Array.isArray(values) ? values : [values]; return query; },
         eq(key, value) { data = data.filter((r) => r[key] === value); return query; },
         is(key, value) { data = data.filter((r) => r[key] === value); return query; },
         in(key, values) { data = data.filter((r) => values.includes(r[key])); return query; },
         maybeSingle() { single = true; return query; }, single() { single = true; return query; },
         then(resolve) {
+          if (upsertValues) { const existing = (rows[table] ??= []).find(row => row.restaurant_id === upsertValues.restaurant_id && row.module_key === upsertValues.module_key); if (existing) Object.assign(existing, upsertValues); else rows[table].push(upsertValues); }
           if (updateValues) data.forEach((row) => Object.assign(row, updateValues));
           if (insertValues) (rows[table] ??= []).push(...insertValues);
           return Promise.resolve({ data: head ? null : single ? data[0] ?? null : data, count: head ? data.length : null, error: null }).then(resolve);
@@ -54,11 +56,15 @@ function fixture(role = "waiter") {
     product_variants: [], product_options: [], product_option_groups: [],
     restaurant_settings: [{ restaurant_id: restaurantId, table_orders_enabled: true, min_order_amount: 0, qr_payment_url: null }],
     business_hours: [], orders: [],
+    module_settings: [{ restaurant_id: restaurantId, module_key: "waiter_cash_collection", is_enabled: true }],
+    waiter_table_scans: [],
     admin_audit_logs: [{ actor_user_id: userId, restaurant_id: restaurantId, action: "waiter_shift_opened", created_at: new Date().toISOString() }],
   };
   const client = clientFor(rows, undefined, true), adminClient = clientFor(rows), calls = [], rpcCalls = [], backgroundCalls = [], notificationCalls = [], signedReceiptCalls = [];
   client.rpc = async (name, args) => {
     rpcCalls.push({ name, args });
+    if (name === "can_collect_waiter_table") return { data: rows.module_settings.some(row => row.is_enabled), error: null };
+    if (name === "scan_staff_table") return { data: null, error: null };
     if (name === "charge_order_with_cash_movement") {
       const order = rows.orders.find((item) => item.id === args.p_order_id);
       if (order) {
@@ -395,4 +401,48 @@ test("cashier cancellation keeps an owner review with actor and reason", async (
   assert.equal(f.rows.order_cancellation_reviews[0].cancelled_by, userId);
   assert.equal(f.rows.order_cancellation_reviews[0].reason, "Producto comandado por error");
   assert.equal(f.rows.order_cancellation_reviews[0].owner_review_status, "pending");
+});
+
+test("QR orders cannot be manually sent to kitchen, including legacy visible drafts", async () => {
+  for (const payment of [{ payment_method: "qr" }, { payment_method: "cash", bank_payment_required: true }]) {
+    const f = fixture("cashier");
+    f.rows.orders.push({ id: requestId, restaurant_id: restaurantId, order_type: "pickup", status: "pending", payment_status: "pending", ...payment });
+    const response = await post(f.route, { action: "accept", restaurantId, orderId: requestId });
+    assert.equal(response.status, 409);
+    assert.equal(f.rows.orders[0].status, "pending");
+    assert.equal(f.backgroundCalls.length, 0);
+  }
+});
+
+test("cash preparation progresses from the app without collecting payment or assigning a table", async () => {
+  const f = fixture("cashier");
+  f.rows.orders.push({ id: requestId, restaurant_id: restaurantId, order_type: "pickup", order_origin: "phone_whatsapp", table_id: null, status: "pending", payment_status: "pending", payment_method: "cash" });
+  assert.equal((await post(f.route, { action: "accept", restaurantId, orderId: requestId })).status, 200);
+  for (const [expected, next] of [["accepted", "preparing"], ["preparing", "ready"]]) {
+    assert.equal((await post(f.route, { action: "status", restaurantId, orderId: requestId, expected, next })).status, 200);
+    assert.equal(f.rows.orders[0].status, next);
+    assert.equal(f.rows.orders[0].payment_status, "pending");
+    assert.equal(f.rows.orders[0].table_id, null);
+  }
+});
+
+
+test("waiter QR-only default rejects cash orders and settlement without permission", async () => {
+  const f = fixture("waiter"); f.rows.module_settings[0].is_enabled = false;
+  assert.equal((await post(f.route, tableOrder)).status, 403);
+  assert.equal((await post(f.route, { action: "settle-table", restaurantId, tableId, paymentMethod: "cash", cashReceived: 30 })).status, 403);
+  assert.equal((await post(f.route, { action: "sale", restaurantId, requestId, customerName: "", paymentMethod: "cash", items: tableOrder.items })).status, 403);
+  assert.equal(f.calls.length, 0);
+});
+test("only the owner or administrator can grant and revoke waiter collection", async () => {
+  for (const role of ["waiter", "cashier"]) {
+    const f = fixture(role);
+    assert.equal((await post(f.route, { action: "waiter-policy", restaurantId, cashCollection: true })).status, 403);
+  }
+  const f = fixture("restaurant_admin");
+  assert.equal((await post(f.route, { action: "waiter-policy", restaurantId, cashCollection: false })).status, 200);
+  assert.equal(f.rows.module_settings[0].is_enabled, false);
+  assert.equal((await post(f.route, { action: "waiter-policy", restaurantId, cashCollection: true })).status, 200);
+  assert.equal(f.rows.module_settings[0].is_enabled, true);
+  assert.ok(f.rpcCalls.some(call => call.name === "write_admin_audit" && call.args.p_action === "waiter_collection_policy_updated"));
 });

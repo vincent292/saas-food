@@ -1,3 +1,4 @@
+import { getTableByAccessKey } from "@/lib/services/table-service.service";
 import { NextResponse } from "next/server";
 import { after } from "next/server";
 import { z } from "zod";
@@ -128,6 +129,7 @@ export async function POST(request: Request) {
     .eq("id", parsed.data.restaurantId)
     .eq("slug", parsed.data.restaurantSlug)
     .eq("status", "active")
+    .eq("is_public", true)
     .is("deleted_at", null)
     .maybeSingle();
 
@@ -139,8 +141,8 @@ export async function POST(request: Request) {
   if (parsed.data.orderType === "table") {
     if (parsed.data.paymentMethod !== "qr") return NextResponse.json({ error: "table-qr-required" }, { status: 409 });
     if (!parsed.data.recoveryKey || !parsed.data.tableId || !parsed.data.tableCode || !businessTypeSupportsTableQr(restaurant.business_type)) return NextResponse.json({ error: "invalid-table" }, { status: 400 });
-    const [{ data: table }, { data: tableSettings }] = await Promise.all([
-      supabase.from("tables").select("id").eq("restaurant_id", restaurant.id).eq("id", parsed.data.tableId).eq("code", parsed.data.tableCode).eq("is_active", true).maybeSingle(),
+    const [table, { data: tableSettings }] = await Promise.all([
+      getTableByAccessKey(restaurant.id, parsed.data.tableCode, parsed.data.tableId),
       supabase.from("restaurant_settings").select("table_orders_enabled").eq("restaurant_id", restaurant.id).maybeSingle(),
     ]);
     if (!table || !tableSettings?.table_orders_enabled) return NextResponse.json({ error: "invalid-table" }, { status: 404 });
@@ -329,14 +331,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: key }, { status: 400 });
   }
 
-  if (customerSession.ok) {
+  if (customerSession.ok && parsed.data.recoveryKey) {
     await supabase
       .from("orders")
       .update({
         customer_id: customerSession.user.id,
         customer_email: customerSession.user.email?.trim().toLowerCase() ?? null,
       })
-      .eq("id", order.id);
+      .eq("id", order.id)
+      .eq("recovery_key_hash", orderRecoveryHash(parsed.data.recoveryKey))
+      .is("customer_id", null);
   }
 
   const { data: savedOrder } = await supabase

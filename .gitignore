@@ -17,6 +17,7 @@
 
 # next.js
 /.next/
+/.next-qa/
 /out/
 .next-local-url
 .next-local-server.json
@@ -48,3 +49,8 @@ next-env.d.ts
 # Local visual review sessions and generated artifacts
 .playwright-cli/
 output/playwright/
+/outputs/
+/.serena/
+/security_best_practices_report.md
+/test-results/
+/playwright-report/

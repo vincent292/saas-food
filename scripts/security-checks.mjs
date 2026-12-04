@@ -53,7 +53,7 @@ assert(publicActions.includes("function validatePublicRestaurant"), "Missing pub
 assert(publicActions.includes(".eq(\"slug\", restaurantSlug)"), "Restaurant validation must bind slug to restaurantId.");
 assert(publicActions.includes(".eq(\"status\", \"active\")"), "Restaurant validation must require active restaurants.");
 assert(publicActions.includes("function validatePublicTable"), "Missing public table ownership validation.");
-assert(publicActions.includes(".eq(\"restaurant_id\", restaurantId)"), "Table validation must bind table to restaurantId.");
+assert(publicActions.includes("getTableByAccessKey(restaurantId, tableCode, tableId)"), "Table validation must bind its QR, table and restaurant.");
 assert(publicActions.includes("error=invalid-restaurant"), "Missing invalid-restaurant failure path.");
 assert(publicActions.includes("error=invalid-table"), "Missing invalid-table failure path.");
 

@@ -246,11 +246,14 @@ export async function buildGroupOrderPayload({
     supabase
       .from("restaurants")
       .select("id,name,slug,city,address,business_type,logo_url,banner_url,latitude,longitude")
+      .eq("is_public", true)
       .eq("id", session.restaurant_id)
       .maybeSingle(),
     supabase.from("group_order_participants").select("*").eq("session_id", session.id).order("created_at", { ascending: true }),
     supabase.from("group_order_items").select("*").eq("session_id", session.id).order("created_at", { ascending: true }),
   ]);
+
+  if (!restaurant) return null;
 
   const currentParticipant = participantToken
     ? (participants ?? []).find((participant) => participant.participant_token === participantToken)
@@ -473,7 +476,7 @@ export async function submitMobileGroupOrder(supabase: SupabaseDatabaseClient, s
       .select("delivery_enabled,pickup_enabled,delivery_fee,delivery_qr_prepayment_enabled,far_delivery_distance_km,free_delivery_from,min_order_amount,qr_payment_url")
       .eq("restaurant_id", lockedSession.restaurant_id)
       .maybeSingle(),
-    supabase.from("restaurants").select("id,slug,city,latitude,longitude").eq("id", lockedSession.restaurant_id).eq("slug", payload.restaurantSlug).eq("status", "active").is("deleted_at", null).maybeSingle(),
+    supabase.from("restaurants").select("id,slug,city,latitude,longitude").eq("id", lockedSession.restaurant_id).eq("slug", payload.restaurantSlug).eq("status", "active").eq("is_public", true).is("deleted_at", null).maybeSingle(),
     listBusinessHours(supabase, lockedSession.restaurant_id),
     listDeliveryZones(supabase, lockedSession.restaurant_id),
     deliveryRateService.list(supabase),
@@ -500,7 +503,7 @@ export async function submitMobileGroupOrder(supabase: SupabaseDatabaseClient, s
     if (payload.deliveryLatitude == null || payload.deliveryLongitude == null || !payload.customerAddress?.trim()) await fail("delivery-location");
 
     const [restaurantsResult, settingsResult, hoursResult, cashResult, queuesResult, activeOrdersResult, recentOrdersResult] = await Promise.all([
-      supabase.from("restaurants").select("id,name,slug,city,latitude,longitude,status,deleted_at").in("id", sourceRestaurantIds),
+      supabase.from("restaurants").select("id,name,slug,city,latitude,longitude,status,deleted_at").in("id", sourceRestaurantIds).eq("is_public", true),
       supabase.from("restaurant_settings").select("restaurant_id,delivery_enabled,min_order_amount").in("restaurant_id", sourceRestaurantIds),
       supabase.from("business_hours").select("restaurant_id,day_of_week,opens_at,closes_at,is_closed").in("restaurant_id", sourceRestaurantIds),
       supabase.from("cash_sessions").select("restaurant_id").in("restaurant_id", sourceRestaurantIds).eq("status", "open"),

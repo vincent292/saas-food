@@ -27,6 +27,7 @@ function fixture(allowed=true,paid=false){const calls=[],limits=[],background=[]
  const route=load('src/app/api/payments/baneco/order/route.ts',{
   'next/server': {...require('next/server'),after:task=>background.push(task)},
   '@/lib/services/bank-qr.service':{bankOrderPaymentService:service,safeBankError:()=> 'bank-operation-busy'},
+  '@/lib/payments/order-recovery':{canManageRecoveredOrder:async (orderId, capability, key)=>orderId===id && capability===token && key===recoveryKey},
   '@/lib/security/rate-limit':{consumeRateLimit:async input=>{limits.push(input);return {allowed};}},
  });return {route,calls,limits,background};}
 const id='11111111-1111-4111-8111-111111111111',token='test-customer-tracking-token-1234567890';
@@ -58,4 +59,15 @@ test('automatic bank checks have an eight-second minimum and do not poll cancell
 });
 test('reading an already-paid held checkout also schedules its activation without a manual button',async()=>{
  const f=fixture(true,true);const response=await f.route.GET(request('','GET'));assert.equal(response.status,200);assert.equal(f.background.length,1);await f.background[0]();assert.deepEqual(f.calls.map(c=>c.action),['get','activateVerifiedCheckout']);
+});
+
+const recoveryKey='a'.repeat(64);
+test('customer cancellation requires separate checkout recovery authorization',async()=>{
+ const f=fixture();
+ assert.equal((await f.route.DELETE(request('', 'DELETE'))).status,404);
+ assert.deepEqual(f.calls,[]);
+ const authorized=request('', 'DELETE');
+ authorized.headers.set('x-checkout-recovery-key',recoveryKey);
+ assert.equal((await f.route.DELETE(authorized)).status,200);
+ assert.deepEqual(f.calls.map(call=>call.action),['cancel']);
 });

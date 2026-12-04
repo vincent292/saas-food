@@ -5,7 +5,7 @@ import { Download, Edit3, Plus, Save, Trash2, X } from "lucide-react";
 import QRCode from "qrcode";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { createTableAction, deleteTableAction, updateTableAction } from "@/app/admin/actions";
+import { createTableAction, deleteTableAction, rotateTableQrAction, updateTableAction } from "@/app/admin/actions";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
@@ -21,9 +21,10 @@ type TableStatusMessage = {
   error?: string;
 };
 
-function tableUrl(origin: string, restaurantSlug: string, tableCode: string) {
+function tableUrl(origin: string, restaurantSlug: string, tableCode: string, key?: string) {
+  if (!key) return "";
   const baseUrl = origin || "";
-  return `${baseUrl}${publicRestaurantPath(restaurantSlug, `mesa/${encodeURIComponent(tableCode)}`)}`;
+  return `${baseUrl}${publicRestaurantPath(restaurantSlug, `mesa/${encodeURIComponent(tableCode)}`)}?acceso=${encodeURIComponent(key)}`;
 }
 
 function subscribeToOrigin() {
@@ -41,10 +42,12 @@ function getServerOrigin() {
 export function TableManagementClient({
   restaurant,
   tables,
+  tableQrKeys,
   status,
 }: {
   restaurant: Restaurant;
   tables: RestaurantTable[];
+  tableQrKeys: Record<string, string>;
   status: TableStatusMessage;
 }) {
   const origin = useSyncExternalStore(subscribeToOrigin, getBrowserOrigin, getServerOrigin);
@@ -57,8 +60,8 @@ export function TableManagementClient({
     <div className="space-y-6">
       <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-black uppercase tracking-[0.18em] text-[var(--primary)]">Mesas</p>
-          <h1 className="text-3xl font-bold text-[var(--text)]">QR por mesa</h1>
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">Mesas</p>
+          <h1 className="mt-0.5 text-2xl font-semibold tracking-[-0.025em] text-[var(--text)]">QR por mesa</h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--muted)]">Cada mesa tiene una URL pública única para que los clientes hagan pedidos desde su celular.</p>
         </div>
         <Button className="w-full sm:w-auto" onClick={() => setCreateOpen(true)} type="button">
@@ -72,42 +75,59 @@ export function TableManagementClient({
       {activeTables.length ? (
         <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {activeTables.map((table) => {
-            const url = tableUrl(origin, restaurant.slug, table.code);
+            const url = tableUrl(origin, restaurant.slug, table.code, tableQrKeys[table.id]);
             return (
-              <article className="rounded-[1.25rem] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm" key={table.id}>
-                <div className="grid gap-4 sm:grid-cols-[132px_1fr]">
-                  <div className="overflow-hidden rounded-2xl bg-[var(--primary-light)] p-2">
-                    <QrPreview label={`QR para ${table.name}`} url={url} />
+              <article className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)] transition hover:border-[var(--color-border-strong)]" key={table.id}>
+                <div className="grid gap-4 sm:grid-cols-[120px_1fr]">
+                  <div className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] p-2">
+                    {url ? <QrPreview label={`QR para ${table.name}`} url={url} /> : null}
                   </div>
                   <div className="min-w-0">
-                    <div className="rounded-full bg-[var(--primary-light)] px-3 py-1 text-xs font-black text-[var(--primary-dark)]">Activa</div>
-                    <h2 className="mt-2 truncate text-xl font-semibold text-[var(--text)]">{table.name}</h2>
-                    <p className="text-sm font-semibold text-[var(--muted)]">{table.code}</p>
-                    <a className="mt-2 line-clamp-3 block break-all text-sm font-semibold text-[var(--primary-dark)] underline" href={url} rel="noreferrer" target="_blank">
-                      {url || publicRestaurantPath(restaurant.slug, `mesa/${table.code}`)}
-                    </a>
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--color-success-soft)] px-2 py-0.5 text-xs font-medium text-[var(--color-success-strong)]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-success)]" />
+                      Activa
+                    </span>
+                    <h2 className="mt-2 truncate text-base font-semibold text-[var(--text)]">{table.name}</h2>
+                    <p className="font-mono text-xs text-[var(--muted)]">{table.code}</p>
+                    {url ? (
+                      <a className="mt-2 inline-block text-xs font-medium text-[var(--primary)] underline underline-offset-4 hover:text-[var(--primary-dark)]" href={url} rel="noreferrer" target="_blank">
+                        Abrir menú de mesa
+                      </a>
+                    ) : null}
                   </div>
                 </div>
 
-                <div className="mt-4 grid grid-cols-[0.55fr_1fr] gap-2">
-                  <button className={buttonClasses("primary", "min-h-11 px-3")} onClick={() => downloadQr(url, table.code)} type="button">
-                    <Download className="h-4 w-4" />
-                    QR
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  <button className={buttonClasses("primary", "w-full", "sm")} disabled={!url} onClick={() => downloadQr(url, table.code)} type="button">
+                    <Download className="h-3.5 w-3.5" />
+                    Descargar QR
                   </button>
-                  <Button className="min-h-11" onClick={() => setEditingTable(table)} type="button">
-                    <Edit3 className="h-4 w-4" />
+                  <Button className="w-full" onClick={() => setEditingTable(table)} size="sm" type="button" variant="secondary">
+                    <Edit3 className="h-3.5 w-3.5" />
                     Editar
                   </Button>
                 </div>
 
-                <form action={deleteTableAction} className="mt-2">
-                  <input name="restaurantId" type="hidden" value={restaurant.id} />
-                  <input name="tableId" type="hidden" value={table.id} />
-                  <Button className="w-full bg-[var(--color-danger-soft)] text-[var(--color-danger-strong)] hover:bg-[var(--color-danger-soft)] focus-visible:outline-[var(--color-danger)]" type="submit" variant="ghost">
-                    <Trash2 className="h-4 w-4" />
-                    Eliminar
-                  </Button>
-                </form>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {url ? (
+                    <form action={rotateTableQrAction} onSubmit={event => {
+                      if (!window.confirm("El QR anterior dejará de funcionar para los clientes. ¿Generar uno nuevo?")) event.preventDefault();
+                    }}>
+                      <input name="restaurantId" type="hidden" value={restaurant.id} />
+                      <input name="tableId" type="hidden" value={table.id} />
+                      <Button className="w-full" size="sm" type="submit" variant="ghost">Renovar QR</Button>
+                    </form>
+                  ) : <span />}
+
+                  <form action={deleteTableAction}>
+                    <input name="restaurantId" type="hidden" value={restaurant.id} />
+                    <input name="tableId" type="hidden" value={table.id} />
+                    <Button className="w-full text-[var(--color-danger-strong)] hover:bg-[var(--color-danger-soft)] hover:text-[var(--color-danger-strong)]" size="sm" type="submit" variant="ghost">
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Eliminar
+                    </Button>
+                  </form>
+                </div>
               </article>
             );
           })}

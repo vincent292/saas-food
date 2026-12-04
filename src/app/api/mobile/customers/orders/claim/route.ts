@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { readSmallJson } from "@/lib/security/read-small-json";
 import { claimCustomerOrders } from "@/lib/services/customer-account.service";
 
 const claimSchema = z.object({
@@ -7,7 +8,7 @@ const claimSchema = z.object({
     .array(
       z.object({
         orderId: z.string().uuid(),
-        trackingToken: z.string().trim().min(12).max(200),
+        recoveryKey: z.string().regex(/^[a-f0-9]{64}$/),
       }),
     )
     .min(1)
@@ -17,7 +18,7 @@ const claimSchema = z.object({
 export async function POST(request: Request) {
   let body: unknown;
   try {
-    body = await request.json();
+    body = await readSmallJson(request, 4096);
   } catch {
     return NextResponse.json({ error: "invalid-json" }, { status: 400 });
   }

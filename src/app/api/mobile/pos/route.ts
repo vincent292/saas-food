@@ -24,6 +24,8 @@ export function OPTIONS() { return new Response(null, { status: 204, headers: co
 const base = z.object({ restaurantId: z.string().uuid() });
 const payment = z.enum(["cash", "qr", "bank_transfer", "card", "other"]);
 const schema = z.discriminatedUnion("action", [
+  base.extend({ action: z.literal("scan-table"), tableId: z.string().uuid() }),
+  base.extend({ action: z.literal("waiter-policy"), cashCollection: z.boolean() }),
   base.extend({ action: z.literal("table-order"), requestId: z.string().uuid(), tableCode: z.string().min(1).max(100), customerName: z.string().trim().max(120), customerPhone: z.string().max(40).optional(), notes: z.string().max(500).optional(), paymentMethod: payment, items: cartSchema }),
   base.extend({ action: z.literal("sale"), requestId: z.string().uuid(), customerName: z.string().trim().max(120), customerPhone: z.string().max(40).optional(), orderType: z.enum(["pos", "pickup"]).default("pos"), paymentMethod: payment, cashReceived: z.number().nonnegative().optional(), reference: z.string().max(160).optional(), items: cartSchema }),
   base.extend({ action: z.literal("accept"), orderId: z.string().uuid() }),
@@ -165,18 +167,27 @@ function receiptStoragePath(url: string, routePrefix: string) {
   }
 }
 
+function isRestaurantReceiptPath(path: string, restaurantId: string) {
+  const [scope, id, ...parts] = path.split("/");
+  return scope === "restaurants" && id === restaurantId && parts.length > 0
+    && parts.every(part => /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,199}$/.test(part));
+}
+
 async function receiptViewerUrl(
   request: Request,
   auth: Awaited<ReturnType<typeof session>>,
   storedUrl: string,
+  restaurantId: string,
 ) {
   const privatePath = receiptStoragePath(storedUrl, "/api/storage/private/");
   if (privatePath) {
+    if (!isRestaurantReceiptPath(privatePath, restaurantId)) return null;
     return getPrivateFileSignedUrl(privatePath);
   }
 
   const whatsappPath = receiptStoragePath(storedUrl, "/api/storage/whatsapp-receipts/");
   if (whatsappPath) {
+    if (!isRestaurantReceiptPath(whatsappPath, restaurantId)) return null;
     const { data, error } = await auth.admin.storage
       .from("whatsapp-payment-receipts")
       .createSignedUrl(whatsappPath, 5 * 60);
@@ -201,10 +212,10 @@ export async function GET(request: Request) {
     const receiptId = params.get("receiptOrderId");
     if (receiptId) {
       const order = checked(await auth.client.from("orders").select("payment_receipt_url,order_type").eq("restaurant_id", id).eq("id", receiptId).maybeSingle());
-      if (!order || (!restaurant.canManage && order.order_type !== "table")) throw new PosError("Comprobante no encontrado.", 404);
+      if (!order || !restaurant.canManage) throw new PosError("Comprobante no encontrado.", 404);
       const url = order.payment_receipt_url;
       if (!url) throw new PosError("El pedido no tiene comprobante.", 404);
-      const viewerUrl = await receiptViewerUrl(request, auth, url);
+      const viewerUrl = await receiptViewerUrl(request, auth, url, id);
       if (!viewerUrl) throw new PosError("No se pudo abrir el comprobante.", 404);
       return json({ url: viewerUrl });
     }
@@ -287,8 +298,12 @@ export async function GET(request: Request) {
       ? (checked(tablesResult) ?? []).filter((table) => assignedTableIds.includes(table.id))
       : checked(tablesResult);
     const tables = (visibleTables ?? []).map(table => ({ ...table, activeVisitId: visits.find(visit => visit.table_id === table.id)?.id ?? null }));
+    const waiterPolicy = checked(await client.from("module_settings").select("is_enabled").eq("restaurant_id", id).eq("module_key", "waiter_cash_collection").maybeSingle());
+    const scans = checked(await client.from("waiter_table_scans").select("table_id,visit_id").eq("restaurant_id", id).eq("waiter_user_id", auth.profile.id)) ?? [];
+    const visibleIds = new Set(tables.map(table => table.id));
+    const scannedTables = scans.filter(scan => visibleIds.has(scan.table_id) && (!scan.visit_id || visitIds.includes(scan.visit_id)));
     const bankQrAvailable = await bankOrderPaymentService.availableForRestaurant(id, settings.currency);
-    return json({ restaurant, orders, tables, settings: { ...settings, qr_payment_url: null, bankQrAvailable }, cashSession, cashOpen, movements, waiterShift, products, categories, variants, groups, options, riders, deliveryAssignments });
+    return json({ restaurant, orders, tables, settings: { ...settings, qr_payment_url: null, bankQrAvailable, waiterCashCollection: waiterPolicy?.is_enabled === true }, scannedTables, cashSession, cashOpen, movements, waiterShift, products, categories, variants, groups, options, riders, deliveryAssignments });
   } catch (error) { return failure(error); }
 }
 
@@ -310,14 +325,22 @@ export async function POST(request: Request) {
     const parsed = schema.safeParse(raw);
     if (!parsed.success) throw new PosError("Revisa los datos de la operacion.");
     const input = parsed.data;
-    const waiterActions = ["table-order", "receipt", "open-waiter-shift", "close-waiter-shift", "register-pos-push"];
+    const waiterActions = ["scan-table", "settle-table", "table-order", "receipt", "open-waiter-shift", "close-waiter-shift", "register-pos-push"];
     const restaurant = restaurantAccess(auth, input.restaurantId, !waiterActions.includes(input.action));
     const client = auth.client;
     const id = restaurant.id;
     const upload = () => uploadPrivateFile(file, `restaurants/${id}/payment-receipts`);
     let result: unknown = null;
 
-    if (input.action === "open-waiter-shift" || input.action === "close-waiter-shift") {
+    if (input.action === "waiter-policy") {
+      if (!["restaurant_admin", "superadmin"].includes(restaurant.role)) throw new PosError("Solo el dueño o administrador puede cambiar permisos de meseros.", 403);
+      checked(await client.from("module_settings").upsert({ restaurant_id: id, module_key: "waiter_cash_collection", is_enabled: input.cashCollection }, { onConflict: "restaurant_id,module_key" }));
+      checked(await client.rpc("write_admin_audit", { p_action: "waiter_collection_policy_updated", p_entity_type: "restaurant", p_entity_id: id, p_restaurant_id: id, p_severity: "info", p_metadata: { cashCollection: input.cashCollection } }));
+      result = { cashCollection: input.cashCollection };
+    } else if (input.action === "scan-table") {
+      const visitId = checked(await client.rpc("scan_staff_table", { p_restaurant: id, p_table: input.tableId }));
+      result = { tableId: input.tableId, visitId };
+    } else if (input.action === "open-waiter-shift" || input.action === "close-waiter-shift") {
       if (restaurant.role !== "waiter") throw new PosError("Esta operacion es solo para meseros.", 403);
       const current = await getWaiterShift(auth, id);
       const opening = input.action === "open-waiter-shift";
@@ -326,6 +349,10 @@ export async function POST(request: Request) {
       }
       result = { active: opening, openedAt: opening ? current?.openedAt ?? new Date().toISOString() : null };
     } else if (input.action === "table-order") {
+      if (restaurant.role === "waiter" && input.paymentMethod !== "qr") {
+        const policy = checked(await client.from("module_settings").select("is_enabled").eq("restaurant_id", id).eq("module_key", "waiter_cash_collection").maybeSingle());
+        if (!policy?.is_enabled) throw new PosError("Tus pedidos de mesa se pagan por QR. El dueño puede habilitar efectivo.", 403);
+      }
       if (!["cash", "qr"].includes(input.paymentMethod)) throw new PosError("En mesa usa efectivo tomado por el personal o QR bancario.", 409);
       if (restaurant.role === "waiter" && !(await getWaiterShift(auth, id))?.active) {
         throw new PosError("Abre tu turno antes de enviar pedidos.", 409);
@@ -501,6 +528,9 @@ export async function POST(request: Request) {
       });
       result = { id: order.id };
     } else if (input.action === "settle-table") {
+      if (restaurant.role === "waiter") {
+        if (!["cash", "qr"].includes(input.paymentMethod) || !checked(await client.rpc("can_collect_waiter_table", { p_restaurant: id, p_table: input.tableId }))) throw new PosError("No tienes permiso para cobrar ni cerrar mesas.", 403);
+      }
       const table = checked(await client.from("tables").select("id,name").eq("restaurant_id", id).eq("id", input.tableId).eq("is_active", true).maybeSingle());
       if (!table) throw new PosError("Mesa no encontrada.", 404);
       const visit = checked(await client.from("table_visits").select("id").eq("restaurant_id", id).eq("table_id", table.id).eq("status", "open").maybeSingle());
@@ -517,7 +547,7 @@ export async function POST(request: Request) {
       }
       result = { tableId: table.id, orders: count };
     } else {
-      const order = checked(await client.from("orders").select("id,status,order_type,payment_status").eq("restaurant_id", id).eq("id", input.orderId).maybeSingle());
+      const order = checked(await client.from("orders").select("id,status,order_type,payment_status,payment_method,bank_payment_required").eq("restaurant_id", id).eq("id", input.orderId).maybeSingle());
       if (!order) throw new PosError("Pedido no encontrado.", 404);
       if (input.action === "receipt") {
         throw new PosError("Usa el QR bancario del pedido; no se aceptan comprobantes para confirmar pagos.", 409);
@@ -534,6 +564,9 @@ export async function POST(request: Request) {
             if (ready) { next = "ready"; changed = true; }
           }
         } else if (input.action === "accept") {
+          if (order.bank_payment_required || order.payment_method === "qr") {
+            throw new PosError("El pedido QR se envia automaticamente cuando el banco confirma el pago.", 409);
+          }
           const accepted = checked(await client
             .from("orders")
             .update({ accepted_at: new Date().toISOString(), status: "accepted" })

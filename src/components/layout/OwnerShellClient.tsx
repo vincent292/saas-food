@@ -74,37 +74,48 @@ export function OwnerShellClient({
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   return (
-    <div className="workspace-shell owner-panel min-h-screen bg-[var(--color-surface)] text-[var(--color-heading)]">
+    <div className="workspace-shell owner-panel min-h-dvh bg-[var(--color-surface)] text-[var(--color-heading)]">
       <RestaurantRealtimeRefresh scope="owner" />
-      <div className={cn("fixed inset-0 z-40 bg-[var(--color-overlay)] backdrop-blur-sm lg:hidden", sidebarOpen ? "block" : "hidden")} onClick={() => setSidebarOpen(false)} />
+      <div
+        className={cn("fixed inset-0 z-40 bg-[var(--color-overlay)] backdrop-blur-[2px] lg:hidden", sidebarOpen ? "block" : "hidden")}
+        onClick={() => setSidebarOpen(false)}
+      />
 
-      <aside id="owner-sidebar"
+      <aside
+        id="owner-sidebar"
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-[min(86vw,18rem)] flex-col border-r border-[var(--border)] bg-[var(--surface)] p-4 shadow-2xl transition-transform duration-200 lg:translate-x-0 lg:shadow-none",
+          "fixed inset-y-0 left-0 z-50 flex w-[min(86vw,16.5rem)] flex-col border-r border-[var(--border)] bg-[var(--surface)] p-3 shadow-[var(--shadow-panel)] transition-transform duration-200 lg:translate-x-0 lg:shadow-none",
           sidebarOpen ? "translate-x-0" : "invisible -translate-x-full lg:visible",
         )}
       >
-        <div className="flex items-center justify-between gap-3">
-          <Link className="flex min-w-0 flex-1 flex-col items-start gap-2 rounded-2xl bg-[var(--primary)] p-3 text-[var(--color-on-primary)]" href="/dueno" prefetch={false}>
-            <BrandLogo className="h-6 w-auto max-w-[160px]" variant="dark" />
-            <span className="max-w-full truncate text-xs font-black text-white/82">{ownerName || ownerEmail}</span>
+        <div className="flex items-center justify-between gap-2 pb-2">
+          <Link
+            className="flex min-w-0 flex-1 flex-col items-start gap-1.5 rounded-[var(--radius-card)] bg-[var(--primary-dark)] px-3 py-2.5 text-[var(--color-on-primary)] transition hover:bg-[var(--primary)]"
+            href="/dueno"
+            prefetch={false}
+          >
+            <BrandLogo className="h-5 w-auto max-w-[140px]" variant="dark" />
+            <span className="max-w-full truncate text-xs font-medium text-white/75">{ownerName || ownerEmail}</span>
           </Link>
-          <button aria-label="Cerrar navegación" className="grid h-11 w-11 place-items-center rounded-full bg-[var(--color-neutral-100)] text-[var(--color-body)] lg:hidden" onClick={() => setSidebarOpen(false)} type="button">
-            <X className="h-5 w-5" />
+          <button
+            aria-label="Cerrar navegación"
+            className="grid h-9 w-9 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] text-[var(--color-body)] lg:hidden"
+            onClick={() => setSidebarOpen(false)}
+            type="button"
+          >
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--color-surface)] px-3 py-2">
-          <p className="text-xs font-black text-[var(--color-secondary-text)]">Cuenta dueno</p>
-          <p className="mt-1 truncate text-xs font-bold text-[var(--primary)]">{ownerEmail}</p>
-          {!ownerProfileComplete ? (
-            <p className="mt-2 rounded-full bg-[var(--color-warning-soft)] px-2 py-1 text-[10px] font-black uppercase text-[var(--color-warning-strong)]">
-              Datos pendientes
-            </p>
-          ) : null}
+        <div className="mt-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] px-3 py-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-[var(--muted)]">Cuenta de dueño</p>
+            {!ownerProfileComplete ? <Badge tone="warning">Pendiente</Badge> : null}
+          </div>
+          <p className="mt-0.5 truncate text-xs font-semibold text-[var(--text)]">{ownerEmail}</p>
         </div>
 
-        <nav aria-label="Navegación del dueño" className="mt-5 flex-1 space-y-1 overflow-y-auto pr-1">
+        <nav aria-label="Navegación del dueño" className="admin-scrollbar mt-4 flex-1 space-y-0.5 overflow-y-auto pr-1">
           {ownerNav.map((item) => {
             const selected = active === item.href;
             const locked = !ownerProfileComplete && !profileCompletionAllowedRoutes.has(item.href);
@@ -113,72 +124,90 @@ export function OwnerShellClient({
               <Link
                 aria-current={selected ? "page" : undefined}
                 className={cn(
-                  "flex min-h-11 items-center gap-3 rounded-2xl px-3 text-sm font-bold text-[var(--color-secondary-text)] transition hover:bg-[var(--primary-light)] hover:text-[var(--primary-dark)]",
-                  selected && "bg-[var(--primary-light)] text-[var(--primary-dark)]",
-                  locked && "opacity-55",
+                  "flex min-h-9 items-center gap-2.5 rounded-[var(--radius-control)] px-2.5 py-2 text-sm font-medium text-[var(--color-secondary-text)] transition-colors duration-150 hover:bg-[var(--color-hover)] hover:text-[var(--text)]",
+                  selected && "bg-[var(--primary-light)] font-semibold text-[var(--primary)]",
+                  locked && "opacity-50",
                 )}
                 href={locked ? "/dueno/cuenta?required=1" : item.href}
                 key={item.href}
                 onClick={() => setSidebarOpen(false)}
                 prefetch={false}
               >
-                <item.icon className="h-4 w-4 shrink-0" />
+                <item.icon className={cn("h-4 w-4 shrink-0", selected ? "text-[var(--primary)]" : "text-[var(--muted)]")} />
                 <span className="truncate">{item.label}</span>
               </Link>
             );
           })}
         </nav>
 
-        <div className="mt-4 grid gap-2">
+        <div className="mt-3 space-y-1 border-t border-[var(--border)] pt-3">
           {firstRestaurantId && ownerProfileComplete ? (
-            <Link className="flex min-h-11 items-center gap-3 rounded-2xl px-3 text-sm font-bold text-[var(--color-secondary-text)] hover:bg-[var(--color-neutral-100)]" href={`/admin/restaurantes/${firstRestaurantId}/dashboard`} prefetch={false}>
-              <Building2 className="h-4 w-4" />
-              Entrar a sucursal
+            <Link
+              className="flex min-h-9 items-center gap-2.5 rounded-[var(--radius-control)] px-2.5 text-sm font-medium text-[var(--color-secondary-text)] transition hover:bg-[var(--color-hover)] hover:text-[var(--text)]"
+              href={`/admin/restaurantes/${firstRestaurantId}/dashboard`}
+              prefetch={false}
+            >
+              <Building2 className="h-4 w-4 shrink-0 text-[var(--muted)]" />
+              <span className="truncate">Entrar a sucursal</span>
             </Link>
           ) : null}
-          <Link className="flex min-h-11 items-center gap-3 rounded-2xl px-3 text-sm font-bold text-[var(--color-secondary-text)] hover:bg-[var(--color-neutral-100)]" href="/" prefetch={false}>
-            <Home className="h-4 w-4" />
-            Inicio
+          <Link
+            className="flex min-h-9 items-center gap-2.5 rounded-[var(--radius-control)] px-2.5 text-sm font-medium text-[var(--color-secondary-text)] transition hover:bg-[var(--color-hover)] hover:text-[var(--text)]"
+            href="/"
+            prefetch={false}
+          >
+            <Home className="h-4 w-4 shrink-0 text-[var(--muted)]" />
+            <span className="truncate">Inicio público</span>
           </Link>
           <form action={signOutAction}>
-            <button className="flex min-h-11 w-full items-center gap-3 rounded-2xl bg-[var(--color-danger-soft)] px-3 text-sm font-bold text-[var(--color-danger-strong)] hover:bg-[var(--color-danger-soft)]" type="submit">
-              <LogOut className="h-4 w-4" />
-              Salir
+            <button
+              className="flex min-h-9 w-full items-center gap-2.5 rounded-[var(--radius-control)] px-2.5 text-sm font-medium text-[var(--color-danger-strong)] transition hover:bg-[var(--color-danger-soft)]"
+              type="submit"
+            >
+              <LogOut className="h-4 w-4 shrink-0" />
+              <span className="truncate">Cerrar sesión</span>
             </button>
           </form>
         </div>
       </aside>
 
-      <div className="lg:pl-72">
-        <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--color-card-elevated)] px-4 py-3 backdrop-blur sm:px-6 lg:px-8">
+      <div className="lg:pl-[16.5rem]">
+        <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--color-card-elevated)] px-4 py-2.5 backdrop-blur-md sm:px-6 lg:px-8">
           <div className="flex items-center justify-between gap-3">
-            <button aria-label="Abrir navegación" aria-controls="owner-sidebar" aria-expanded={sidebarOpen} className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--color-body)] shadow-sm lg:hidden" onClick={() => setSidebarOpen(true)} type="button">
-              <Menu className="h-5 w-5" />
+            <button
+              aria-label="Abrir navegación"
+              aria-controls="owner-sidebar"
+              aria-expanded={sidebarOpen}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] text-[var(--color-body)] transition hover:bg-[var(--color-surface)] lg:hidden"
+              onClick={() => setSidebarOpen(true)}
+              type="button"
+            >
+              <Menu className="h-4 w-4" />
             </button>
             <div className="workspace-page-heading min-w-0 flex-1">
-              <p className="text-xs font-black uppercase text-[var(--primary)]">Panel de dueno</p>
-              <h1 className="truncate text-xl font-bold text-[var(--color-heading)] sm:text-2xl">{title}</h1>
+              <p className="text-xs font-medium text-[var(--muted)]">Panel de dueño</p>
+              <h1 className="truncate text-lg font-semibold tracking-[-0.02em] text-[var(--color-heading)] sm:text-xl">{title}</h1>
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <PanelNotificationBell notifications={panelNotifications} scope="owner" />
-              {!ownerProfileComplete ? (
-                <Badge className="bg-[var(--color-warning-soft)] text-[var(--color-warning-strong)]">
-                  Cuenta pendiente
-                </Badge>
-              ) : null}
-              <Badge className="hidden bg-[var(--primary-light)] text-[var(--primary)] sm:inline-flex">
+              {!ownerProfileComplete ? <Badge tone="warning">Cuenta pendiente</Badge> : null}
+              <Badge className="hidden sm:inline-flex" tone="neutral">
                 {branchCount} sucursal{branchCount === 1 ? "" : "es"}
               </Badge>
               {firstRestaurantId && ownerProfileComplete ? (
-                <Link className="hidden min-h-10 items-center gap-2 rounded-full bg-[var(--color-neutral-900)] px-4 text-sm font-bold text-[var(--color-on-primary)] sm:inline-flex" href={`/admin/restaurantes/${firstRestaurantId}/dashboard`} prefetch={false}>
-                  <ClipboardList className="h-4 w-4" />
+                <Link
+                  className="hidden min-h-9 items-center gap-2 rounded-[var(--radius-control)] bg-[var(--primary)] px-3.5 text-xs font-medium text-[var(--color-on-primary)] transition hover:bg-[var(--primary-dark)] sm:inline-flex"
+                  href={`/admin/restaurantes/${firstRestaurantId}/dashboard`}
+                  prefetch={false}
+                >
+                  <ClipboardList className="h-3.5 w-3.5" />
                   Operar
                 </Link>
               ) : null}
             </div>
           </div>
         </header>
-        <main className="workspace-content mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">{children}</main>
+        <main className="workspace-content mx-auto max-w-7xl px-4 py-5 pb-10 sm:px-6 lg:px-8">{children}</main>
       </div>
     </div>
   );

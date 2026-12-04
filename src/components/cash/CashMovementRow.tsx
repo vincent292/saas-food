@@ -52,24 +52,28 @@ export function CashMovementRow({ movement, order }: { movement: CashMovement; o
     <>
       <div className="grid gap-3 border-b border-[var(--border)] py-3 sm:grid-cols-[1fr_auto] sm:items-center">
         <div className="min-w-0">
-          <p className="font-semibold text-[var(--color-heading)]">{movement.description}</p>
-          <p className="text-sm text-[var(--color-secondary-text)]">
-            {movementLabels[movement.type]} - {paymentLabels[movement.paymentMethod]} - {formatShortTime(movement.createdAt)}
+          <p className="text-sm font-semibold text-[var(--color-heading)]">{movement.description}</p>
+          <p className="mt-0.5 text-xs text-[var(--muted)]">
+            {movementLabels[movement.type]} · {paymentLabels[movement.paymentMethod]} · {formatShortTime(movement.createdAt)}
           </p>
-          {order ? <p className="mt-1 text-xs font-semibold text-[var(--muted)]">Pedido {order.orderNumber} - {orderTypeLabels[order.orderType]}</p> : null}
+          {order ? (
+            <p className="mt-1 text-xs font-medium text-[var(--color-secondary-text)]">
+              Pedido <span className="font-mono">{order.orderNumber}</span> · {orderTypeLabels[order.orderType]}
+            </p>
+          ) : null}
         </div>
         <div className="flex items-center justify-between gap-3 sm:justify-end">
           <p
             className={cn(
-              "font-black",
-              isExpense ? "text-[var(--color-danger)]" : isNeutral ? "text-[var(--color-secondary-text)]" : "text-[var(--color-heading)]",
+              "text-sm font-semibold tabular-nums",
+              isExpense ? "text-[var(--color-danger)]" : isNeutral ? "text-[var(--muted)]" : "text-[var(--text)]",
             )}
           >
             {isExpense ? "-" : isNeutral ? "" : "+"}
             {formatMoney(movement.amount)}
           </p>
-          <button className={buttonClasses("secondary", "min-h-9 px-3 text-xs font-black")} onClick={() => setOpen(true)} type="button">
-            <Eye className="h-4 w-4" />
+          <button className={buttonClasses("secondary", "min-h-8 px-2.5 text-xs", "sm")} onClick={() => setOpen(true)} type="button">
+            <Eye className="h-3.5 w-3.5" />
             Ver
           </button>
         </div>

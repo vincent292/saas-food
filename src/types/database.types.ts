@@ -11,6 +11,7 @@ export type Database = {
   public: {
     Tables: {
       table_visits: Row<{ id: string; restaurant_id: string; table_id: string; status: "open" | "closed" | "cancelled"; opened_by: string | null; opened_at: string; closed_by: string | null; closed_at: string | null; notes: string | null }>;
+      waiter_table_scans: Row<{ restaurant_id: string; waiter_user_id: string; table_id: string; visit_id: string | null; scanned_at: string }>;
       waiter_table_assignments: Row<{ restaurant_id: string; table_id: string; waiter_user_id: string }>;
       table_service_calls: Row<{
         id: string; restaurant_id: string; table_id: string; request_id: string; tracking_token: string;
@@ -240,8 +241,8 @@ export type Database = {
       }>;
       platform_whatsapp_settings: Row<{
         id: string;
-        bot_enabled: boolean;
         catalog_pilot_model: "off" | "luna" | "spark" | "gemini";
+        bot_enabled: boolean;
         response_tone: "friendly" | "direct" | "formal";
         welcome_message: string | null;
         restaurant_picker_message: string | null;
@@ -257,6 +258,7 @@ export type Database = {
         id: string;
         name: string;
         slug: string;
+        is_public: boolean;
         description: string | null;
         status: Database["public"]["Enums"]["restaurant_status"];
         logo_url: string | null;
@@ -561,6 +563,10 @@ export type Database = {
         is_active: boolean;
         created_at: string;
         updated_at: string;
+      }>;
+      table_qr_keys: Row<{
+        table_id: string;
+        key: string;
       }>;
       tables: Row<{
         id: string;
@@ -1477,6 +1483,8 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      scan_staff_table: { Args: { p_restaurant: string; p_table: string }; Returns: string | null };
+      can_collect_waiter_table: { Args: { p_restaurant: string; p_table: string }; Returns: boolean };
       request_table_service: { Args: { p_restaurant: string; p_table: string; p_request: string }; Returns: Json };
       attend_table_service: { Args: { p_restaurant: string; p_call: string; p_actor: string }; Returns: boolean };
       release_baneco_group_ready: { Args: Record<string, never>; Returns: Json };

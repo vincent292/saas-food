@@ -219,7 +219,7 @@ function googleMapsErrorMessage(error: unknown) {
   }
 
   if (message === "google-maps-missing-key") {
-    return "Configura NEXT_PUBLIC_GOOGLE_MAPS_API_KEY para activar el selector visual. GPS/manual sigue funcionando.";
+    return "El mapa no está disponible. Puedes usar el GPS o ingresar la ubicación manualmente.";
   }
 
   return "No se pudo cargar el mapa. Puedes guardar la ubicacion con GPS/manual y revisar la key publica de Google Maps.";
@@ -252,7 +252,7 @@ export function GoogleLocationFields({
   mapHeightClassName?: string;
   onCoordinatesChange?: (coordinates: { latitude: number; longitude: number; mapsUrl: string }) => void;
 }) {
-  const apiKey = (process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || process.env.NEXT_PUBLIC_GOOGLE_API_KEY || "").trim();
+  const apiKey = (process.env.NEXT_PUBLIC_GOOGLE_MAPS_WEB_API_KEY ?? "").trim();
   const mapId = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID?.trim() || "";
   const [latitude, setLatitude] = useState(defaultLatitude?.toString() ?? "");
   const [longitude, setLongitude] = useState(defaultLongitude?.toString() ?? "");
@@ -405,7 +405,7 @@ export function GoogleLocationFields({
           {mapOpen ? "Ocultar mapa" : "Elegir en mapa"}
         </Button>
       </div>
-      {!apiKey ? <p className="text-xs font-semibold text-[var(--muted)]">Configura NEXT_PUBLIC_GOOGLE_MAPS_API_KEY para activar el selector visual. GPS/manual sigue funcionando.</p> : null}
+      {!apiKey ? <p className="text-xs font-semibold text-[var(--muted)]">El mapa no está disponible. Puedes usar el GPS o ingresar la ubicación manualmente.</p> : null}
       {mapOpen && apiKey ? (
         <div className="rounded-2xl bg-[var(--primary-light)] p-3 text-xs font-black text-[var(--primary)]">
           Toca el mapa o arrastra el pin para guardar la ubicacion.

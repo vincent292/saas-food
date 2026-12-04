@@ -2540,6 +2540,48 @@ export async function setRestaurantStatusAction(formData: FormData) {
   redirect(`${returnTo}?status=1`);
 }
 
+export async function setRestaurantVisibilityAction(formData: FormData) {
+  const { supabase } = await requireSuperadmin();
+  const parsed = z.object({ restaurantId: z.string().uuid(), visibility: z.enum(["public", "private"]) }).safeParse({
+    restaurantId: formData.get("restaurantId"),
+    visibility: formData.get("visibility"),
+  });
+  const returnTo = "/admin/restaurantes";
+
+  if (!parsed.success) {
+    redirect(returnTo + "?visibility=error");
+  }
+
+  const isPublic = parsed.data.visibility === "public";
+  const { data: restaurant, error } = await supabase
+    .from("restaurants")
+    .update({ is_public: isPublic })
+    .eq("id", parsed.data.restaurantId)
+    .is("deleted_at", null)
+    .select("id,slug")
+    .maybeSingle();
+
+  if (error || !restaurant) {
+    redirect(returnTo + "?visibility=error");
+  }
+
+  await supabase.rpc("write_admin_audit", {
+    p_action: "restaurant_visibility_changed",
+    p_entity_type: "restaurant",
+    p_entity_id: restaurant.id,
+    p_restaurant_id: restaurant.id,
+    p_metadata: { is_public: isPublic },
+  });
+
+  revalidatePath("/");
+  revalidatePath("/sitemap.xml");
+  revalidatePath(publicRestaurantPath(restaurant.slug));
+  revalidatePath(`/r/${restaurant.slug}`, "layout");
+  revalidatePath(returnTo);
+  revalidatePath(`${returnTo}/${restaurant.id}`);
+  redirect(returnTo + "?visibility=" + parsed.data.visibility);
+}
+
 export async function setOwnerAccountStatusAction(formData: FormData) {
   const fallbackRestaurantId = String(formData.get("restaurantId") || "");
   const returnTo = adminReturnTo(formData, fallbackRestaurantId ? `/admin/restaurantes/${fallbackRestaurantId}/cuenta` : "/admin/restaurantes");
@@ -6831,6 +6873,26 @@ export async function updateProductAction(formData: FormData) {
   redirect(`/admin/restaurantes/${parsed.data.restaurantId}/productos?updated=1`);
 }
 
+export async function rotateTableQrAction(formData: FormData) {
+  const input = z.object({ restaurantId: z.string().uuid(), tableId: z.string().uuid() }).safeParse({
+    restaurantId: formData.get("restaurantId"),
+    tableId: formData.get("tableId"),
+  });
+  if (!input.success) redirect("/admin?error=invalid");
+  const { restaurantId, tableId } = input.data;
+  const path = `/admin/restaurantes/${restaurantId}/mesas`;
+  await requireRestaurantAccess(restaurantId, path);
+  const { supabase } = await requireRestaurantAdminOrSuperadmin(restaurantId);
+  const { data: table } = await supabase.from("tables").select("id").eq("id", tableId).eq("restaurant_id", restaurantId).eq("is_active", true).maybeSingle();
+  const admin = createAdminClient();
+  if (!table || !admin) redirectWithError(path, "table-not-found");
+  const key = crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "");
+  const { error } = await admin.from("table_qr_keys").update({ key }).eq("table_id", table.id);
+  if (error) redirectWithError(path, "qr-update");
+  revalidatePath(path);
+  redirect(`${path}?updated=1`);
+}
+
 export async function createTableAction(formData: FormData) {
   const parsed = createTableSchema.safeParse({
     restaurantId: formData.get("restaurantId"),
@@ -7190,7 +7252,16 @@ export async function createDeliveryLinkAction(input: {
     return { ok: false, error: "Datos invalidos para enviar al repartidor." };
   }
 
-  const { supabase } = await requireRestaurantMemberOrSuperadmin(parsed.data.restaurantId);
+  await requireRestaurantAccess(parsed.data.restaurantId);
+  const { supabase, user, isSuperadmin } = await requireRestaurantMemberOrSuperadmin(parsed.data.restaurantId);
+  if (!isSuperadmin) {
+    const { data } = await supabase.from("restaurant_memberships").select("id")
+      .eq("restaurant_id", parsed.data.restaurantId).eq("user_id", user.id).eq("is_active", true)
+      .in("role", ["restaurant_admin", "cashier"]).limit(1).maybeSingle();
+    if (!data) return { ok: false, error: "No tienes permiso para asignar repartos." };
+  }
+  const admin = createAdminClient();
+  if (!admin) return { ok: false, error: "No se pudo generar el enlace." };
   const { data: order, error: orderError } = await supabase
     .from("orders")
     .select("id, restaurant_id, order_number, order_type, status, customer_name, customer_phone, customer_address, delivery_address_detail, delivery_latitude, delivery_longitude, delivery_maps_url")
@@ -7217,7 +7288,7 @@ export async function createDeliveryLinkAction(input: {
   const deliveryName = parsed.data.deliveryName?.trim() || null;
   const expiresAt = endOfBusinessDayIso();
 
-  const { error } = await supabase.from("order_delivery_links").upsert(
+  const { error } = await admin.from("order_delivery_links").upsert(
     {
       restaurant_id: parsed.data.restaurantId,
       order_id: parsed.data.orderId,

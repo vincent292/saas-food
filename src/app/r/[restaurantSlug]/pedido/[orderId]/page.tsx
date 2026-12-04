@@ -57,7 +57,7 @@ export default async function TrackingPage({
   return (
     <BrasaOrderLayout restaurant={restaurant}>
       <ClearCartOnOrderSuccess enabled={Boolean(token)} restaurantSlug={restaurantSlug} />
-      <RememberOrderRecovery requestId={recovery?.data?.public_request_id} terminal={["delivered", "cancelled"].includes(order.status)} />
+      <RememberOrderRecovery orderId={order.id} requestId={recovery?.data?.public_request_id} terminal={["delivered", "cancelled"].includes(order.status)} />
       {order.orderType === "table" && tablePending && !trackingOrder.bankPaymentRequired ? <TablePaymentNotice orderNumber={order.orderNumber} /> : null}
       <main className="mx-auto grid max-w-6xl gap-4 px-4 pb-16 pt-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6 lg:px-8 lg:pt-8">
         <section className="min-w-0">

@@ -3,7 +3,9 @@ import { productService } from "@/lib/services/product.service";
 import { publicDirectoryService, type PublicRestaurantCard } from "@/lib/services/public-directory.service";
 import { restaurantService } from "@/lib/services/restaurant.service";
 import { settingsService } from "@/lib/services/settings.service";
-import type { Restaurant } from "@/types/restaurant.types";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createPublicServerClient } from "@/lib/supabase/public-server";
+import type { BusinessHour, Restaurant } from "@/types/restaurant.types";
 
 function mobileRestaurant(restaurant: Restaurant, metrics: Pick<PublicRestaurantCard, "orders30d" | "popularProducts" | "visits7d"> = { orders30d: 0, popularProducts: [], visits7d: 0 }) {
   return {
@@ -64,8 +66,38 @@ function mobileProduct(product: Awaited<ReturnType<typeof productService.listPub
 export const mobileDirectoryService = {
   async getDirectory() {
     const directory = await publicDirectoryService.getDirectory();
-    const restaurants = directory.restaurants.map((card) => mobileRestaurant(card.restaurant, card));
-    const restaurantIds = new Set(restaurants.map((restaurant) => restaurant.id));
+    const ids = directory.restaurants.map(({ restaurant }) => restaurant.id);
+    const [hours, fulfillment] = ids.length ? await Promise.all([
+      createPublicServerClient()?.from("business_hours")
+        .select("restaurant_id,day_of_week,opens_at,closes_at,is_closed").in("restaurant_id", ids),
+      createAdminClient()?.from("restaurant_settings")
+        .select("restaurant_id,delivery_enabled,pickup_enabled").in("restaurant_id", ids),
+    ]) : [];
+    const hoursByRestaurant = new Map<string, BusinessHour[]>();
+    for (const row of hours?.data ?? []) {
+      const schedule = hoursByRestaurant.get(row.restaurant_id) ?? [];
+      schedule.push({
+        dayOfWeek: row.day_of_week,
+        opensAt: row.opens_at ?? "",
+        closesAt: row.closes_at ?? "",
+        isClosed: row.is_closed,
+      });
+      hoursByRestaurant.set(row.restaurant_id, schedule);
+    }
+    const fulfillmentByRestaurant = new Map((fulfillment?.data ?? []).map((row) => [row.restaurant_id, row]));
+    const summarize = (card: PublicRestaurantCard) => {
+      const options = fulfillmentByRestaurant.get(card.restaurant.id);
+      return {
+        ...mobileRestaurant(card.restaurant, card),
+        businessHours: hoursByRestaurant.get(card.restaurant.id),
+        isTemporarilyClosed: card.isTemporarilyClosed,
+        closureEndsAt: card.currentAnnouncement?.type === "closure" ? card.currentAnnouncement.endsAt : undefined,
+        deliveryEnabled: options?.delivery_enabled,
+        pickupEnabled: options?.pickup_enabled,
+      };
+    };
+    const restaurants = directory.restaurants.map(summarize);
+    const restaurantIds = new Set(ids);
     const products = directory.dishSuggestions
       .filter((product) => restaurantIds.has(product.restaurantId))
       .map((product) => ({
@@ -83,8 +115,8 @@ export const mobileDirectoryService = {
     return {
       activeCity: "",
       restaurants,
-      mostVisited: directory.mostVisited.map((card) => mobileRestaurant(card.restaurant, card)),
-      mostOrderedRestaurants: directory.mostOrderedRestaurants.map((card) => mobileRestaurant(card.restaurant, card)),
+      mostVisited: directory.mostVisited.map(summarize),
+      mostOrderedRestaurants: directory.mostOrderedRestaurants.map(summarize),
       mostOrderedProducts: products.filter((product) => product.orderCount > 0).slice(0, 12),
       productSuggestions: products,
     };

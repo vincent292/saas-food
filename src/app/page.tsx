@@ -28,21 +28,32 @@ import {
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { PartnerLoginButton } from "@/components/auth/PartnerLoginButton";
 import { PublicCustomerAccountButton } from "@/components/customer/PublicCustomerAccountButton";
-import { HomeLocationProvider, HomeNearbyHighlights, HomeNearbyMobileExplorer, HomeNearbyRestaurantSection, HomeNearestBranchSpotlight } from "@/components/home/HomeNearbyDirectory";
+import {
+  HomeLocationProvider,
+  HomeNearbyHighlights,
+  HomeNearbyMobileExplorer,
+  HomeNearbyRestaurantSection,
+  HomeNearestBranchSpotlight,
+} from "@/components/home/HomeNearbyDirectory";
 import { HomeSearchAutocomplete } from "@/components/home/HomeSearchAutocomplete";
 import { PendingCartNotice } from "@/components/home/PendingCartNotice";
 import { GroupOrderEntry } from "@/components/home/GroupOrderEntry";
+import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import {
   businessCatalogLabelTitle,
   restaurantBusinessTypeLabel,
 } from "@/lib/restaurant-directory-options";
-import { publicDirectoryService, type PublicBusinessTypeCard, type PublicDishCard, type PublicRestaurantCard } from "@/lib/services/public-directory.service";
+import {
+  publicDirectoryService,
+  type PublicBusinessTypeCard,
+  type PublicDishCard,
+  type PublicRestaurantCard,
+} from "@/lib/services/public-directory.service";
 import { cn } from "@/lib/utils/cn";
 import { defaultProductImage } from "@/lib/utils/default-images";
 import { formatMoney } from "@/lib/utils/money";
 import { publicRestaurantPath } from "@/lib/utils/public-routes";
-import type { BusinessType } from "@/types/restaurant.types";
 
 export default async function Home({
   searchParams,
@@ -54,217 +65,270 @@ export default async function Home({
   const miYopidoMode = miYopido === "registro" || miYopido === "register" ? "register" : "login";
   const openMiYopido = miYopido === "login" || miYopido === "ingresar" || miYopido === "registro" || miYopido === "register";
   const baseDirectoryPromise = publicDirectoryService.getDirectory();
-  const directoryPromise = hasActiveFilter ? publicDirectoryService.getDirectory({ search: q, category: categoria, city: ubicacion, businessType: rubro }) : baseDirectoryPromise;
+  const directoryPromise = hasActiveFilter
+    ? publicDirectoryService.getDirectory({ search: q, category: categoria, city: ubicacion, businessType: rubro })
+    : baseDirectoryPromise;
   const [baseDirectory, directory] = await Promise.all([baseDirectoryPromise, directoryPromise]);
   const heroRestaurants = baseDirectory.mostVisited.length ? baseDirectory.mostVisited : baseDirectory.restaurants.slice(0, 6);
   const selectedCategoryLabel = baseDirectory.categoryCards.find((category) => category.value === categoria)?.label ?? categoria;
-  const selectedBusinessTypeLabel = rubro ? (baseDirectory.businessTypeCards.find((businessType) => businessType.value === rubro)?.label ?? restaurantBusinessTypeLabel(rubro)) : "";
+  const selectedBusinessTypeLabel = rubro
+    ? (baseDirectory.businessTypeCards.find((businessType) => businessType.value === rubro)?.label ?? restaurantBusinessTypeLabel(rubro))
+    : "";
   const featuredRestaurant = heroRestaurants[0];
   const featuredDish = baseDirectory.mostOrderedDishes[0] ?? baseDirectory.dishSuggestions[0];
   const featuredBusinessType = baseDirectory.businessTypeCards[0];
   const featuredHeroHref = featuredRestaurant ? publicRestaurantPath(featuredRestaurant.restaurant.slug) : "#restaurantes";
-  const featuredHeroImage = featuredRestaurant && isDisplayImage(featuredRestaurant.restaurant.bannerUrl) ? featuredRestaurant.restaurant.bannerUrl : defaultProductImage;
-  const featuredHeroTitle = featuredRestaurant?.restaurant.name ?? featuredBusinessType?.label ?? "yopido.shop";
+  const featuredHeroImage =
+    featuredRestaurant && isDisplayImage(featuredRestaurant.restaurant.bannerUrl) ? featuredRestaurant.restaurant.bannerUrl : defaultProductImage;
+  const featuredHeroTitle = featuredRestaurant?.restaurant.name ?? featuredBusinessType?.label ?? "Descubre comercios locales";
   const featuredHeroSubtitle = featuredRestaurant
-    ? featuredRestaurant.currentAnnouncement?.title || featuredRestaurant.popularProducts.slice(0, 2).join(" | ") || featuredRestaurant.categories.slice(0, 2).join(" | ") || featuredRestaurant.restaurant.city || businessCatalogLabelTitle(featuredRestaurant.restaurant.businessType)
+    ? featuredRestaurant.currentAnnouncement?.title ||
+      featuredRestaurant.popularProducts.slice(0, 2).join(" · ") ||
+      featuredRestaurant.categories.slice(0, 2).join(" · ") ||
+      featuredRestaurant.restaurant.city ||
+      businessCatalogLabelTitle(featuredRestaurant.restaurant.businessType)
     : featuredBusinessType
-      ? `${featuredBusinessType.count} locales disponibles`
-      : "Catalogos y pedidos directos";
+      ? `${featuredBusinessType.count} opciones activas para explorar y pedir directo.`
+      : "Catálogos actualizados, pedidos directos a cocina y pago con QR o efectivo.";
 
   return (
-    <main className="public-brand-theme min-h-screen bg-[#12355B] text-[var(--color-heading)] lg:bg-[var(--color-background)]">
+    <main className="public-brand-theme flex-1 bg-[var(--color-background)] text-[var(--color-heading)]">
       <HomeLocationProvider restaurants={baseDirectory.restaurants}>
-      <section className="relative overflow-hidden rounded-b-[2rem] bg-[#12355B] px-4 pb-5 pt-[calc(0.85rem+env(safe-area-inset-top))] text-[var(--color-on-primary)] shadow-[0_28px_80px_rgb(8_36_65_/_0.2)] sm:px-6 sm:pb-7 lg:overflow-visible lg:rounded-b-[2.5rem] lg:bg-[#12355B] lg:px-8 lg:pb-14 lg:pt-6 lg:shadow-none">
-        <div className="relative z-10 mx-auto max-w-7xl">
-          <header className="flex items-center justify-between gap-3 sm:gap-4">
-            <Link aria-label="Ir al inicio de yopido.shop" className="flex min-w-0 max-w-[150px] items-center rounded-full outline-none transition focus-visible:ring-4 focus-visible:ring-[var(--accent-ring)] min-[390px]:max-w-[172px] sm:max-w-none" href="/">
-              <BrandLogo className="h-8 w-auto max-w-[150px] min-[390px]:h-9 min-[390px]:max-w-[172px] sm:h-12 sm:max-w-none" priority variant="dark" />
-            </Link>
-            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-              <PartnerLoginButton compact tone="onPrimary" />
-              <PublicCustomerAccountButton compact initialMode={miYopidoMode} initialOpen={openMiYopido} />
-              <GroupOrderEntry />
-            </div>
-          </header>
-
-          <div className="mt-4 sm:mt-6 lg:mx-auto lg:mt-8 lg:max-w-6xl">
-            <div className="lg:max-w-[760px]">
-              <HomeSearchAutocomplete
-                businessTypes={baseDirectory.businessTypeCards}
-                categories={baseDirectory.categoryCards}
-                dishes={baseDirectory.dishSuggestions}
-                initialLocation={ubicacion}
-                initialOpen={buscar === "1"}
-                initialQuery={q}
-                locations={baseDirectory.locations}
-                restaurants={baseDirectory.restaurants}
-              />
-            </div>
-            <div className="mt-4 lg:max-w-6xl">
-              <HomeNearestBranchSpotlight restaurants={baseDirectory.restaurants} />
-            </div>
-
-            <div className="mt-5 lg:mt-7">
-              <MobileHeroCarousel restaurants={heroRestaurants.slice(0, 3)} />
-
-              <div className="hidden gap-4 lg:grid lg:grid-cols-[minmax(0,1.08fr)_360px] lg:items-stretch">
-                <Link className="group flex h-full flex-col justify-between rounded-[2rem] border border-[var(--border)] bg-[var(--color-surface)] p-8 text-[var(--color-heading)] shadow-[var(--shadow-card)] transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--accent-ring)]" href={featuredHeroHref}>
-                  <span>
-                    <span className="inline-flex w-fit items-center gap-2 rounded-full bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-black text-[var(--primary)]">
-                      <Sparkles className="h-3.5 w-3.5" />
-                      Banner activo
-                    </span>
-                    <span className="mt-6 block text-4xl font-black leading-[1.05] text-[var(--primary)] xl:text-[3.35rem]">{featuredHeroTitle}</span>
-                    <span className="mt-4 block max-w-2xl text-base font-semibold leading-7 text-[var(--color-secondary-text)]">{featuredHeroSubtitle}</span>
-                    <span className="mt-6 grid max-w-2xl gap-3 xl:grid-cols-2">
-                      <span className="rounded-[1.35rem] bg-[var(--surface)] px-4 py-4 shadow-sm ring-1 ring-[var(--border)]">
-                        <span className="block text-xs font-black text-[var(--color-secondary-text)]">Rubro</span>
-                        <span className="mt-1 block text-lg font-black text-[var(--primary)]">{featuredBusinessType?.label ?? "Locales activos"}</span>
-                        <span className="mt-1 block text-sm font-semibold text-[var(--color-secondary-text)]">{featuredBusinessType ? `${featuredBusinessType.count} opciones para explorar` : "Explora negocios y productos"}</span>
-                      </span>
-                      <span className="rounded-[1.35rem] bg-[var(--surface)] px-4 py-4 shadow-sm ring-1 ring-[var(--border)]">
-                        <span className="block text-xs font-black text-[var(--color-secondary-text)]">Producto destacado</span>
-                        <span className="mt-1 block line-clamp-2 text-lg font-black text-[var(--primary)]">{featuredDish?.name ?? "Catalogos listos para pedir"}</span>
-                        <span className="mt-1 block text-sm font-semibold text-[var(--color-secondary-text)]">{featuredDish?.restaurantName ?? "Revisa el negocio, elige y confirma."}</span>
-                      </span>
-                    </span>
-                  </span>
-                  <span className="mt-8 inline-flex w-fit items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 text-sm font-black text-[var(--primary)] shadow-[var(--shadow-glow)]">
-                    Ver ahora
-                    <ArrowRight className="h-4 w-4" />
-                  </span>
-                </Link>
-
-                <Link className="group relative min-h-[360px] overflow-hidden rounded-[2rem] bg-[var(--primary)] shadow-[0_24px_60px_rgb(8_36_65_/_0.18)] transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--accent-ring)]" href={featuredHeroHref}>
-                  <Image alt={featuredHeroTitle} className="object-cover transition duration-500 group-hover:scale-105" fill priority sizes="360px" src={featuredHeroImage} />
-                  <span className="absolute inset-0 bg-[linear-gradient(180deg,rgb(8_36_65_/_0.08)_0%,rgb(8_36_65_/_0.34)_100%)]" />
-                  <span className="absolute inset-x-5 bottom-5 rounded-[1.4rem] bg-[var(--color-card-glass)] p-4 text-[var(--color-heading)] shadow-[0_18px_40px_rgb(8_36_65_/_0.18)] backdrop-blur">
-                    <span className="block text-sm font-black">Catalogo listo para pedir</span>
-                    <span className="mt-1 block text-sm font-semibold text-[var(--color-secondary-text)]">{featuredRestaurant?.restaurant.city ?? featuredBusinessType?.label ?? "Descubre negocios activos"}</span>
-                  </span>
-                </Link>
-              </div>
-
-              <div className="mt-4 hidden gap-4 lg:grid lg:grid-cols-2">
-                <Link className="group grid min-h-32 grid-cols-[minmax(0,1fr)_104px] items-center gap-3 overflow-hidden rounded-[1.5rem] bg-[var(--surface)] p-4 text-[var(--color-heading)] shadow-[0_18px_48px_rgb(18_53_91_/_0.1)] ring-1 ring-[var(--border)] transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--accent-ring)] sm:grid-cols-[minmax(0,1fr)_148px] lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_160px] lg:rounded-[1.35rem] lg:px-5 lg:py-4" href={featuredBusinessType ? `/?rubro=${encodeURIComponent(featuredBusinessType.value)}#explorar` : "#explorar"}>
-                  <span className="min-w-0">
-                    <span className="block text-xl font-black leading-tight sm:text-2xl">{featuredBusinessType?.label ?? "Rubros activos"}</span>
-                    <span className="mt-2 block text-sm font-semibold text-[var(--color-secondary-text)]">{featuredBusinessType ? `${featuredBusinessType.count} locales` : "Ver opciones disponibles"}</span>
-                    <span className="mt-4 inline-flex items-center gap-2 text-sm font-black text-[var(--color-heading)]">
-                      Conocer mas
-                      <ArrowRight className="h-4 w-4 text-[var(--accent)]" />
-                    </span>
-                  </span>
-                  <span className="relative h-24 overflow-hidden rounded-[1.25rem] bg-[var(--primary-light)] sm:h-28 lg:h-24">
-                    {featuredBusinessType?.imageUrl ? <Image alt={featuredBusinessType.label} className="object-cover transition duration-300 group-hover:scale-105" fill sizes="160px" src={featuredBusinessType.imageUrl} /> : <BusinessVisual businessType={featuredBusinessType?.value ?? "other"} className="absolute inset-0 h-full w-full" label={featuredBusinessType?.label ?? "Rubros"} />}
-                  </span>
-                </Link>
-
-                <Link className="group grid min-h-32 grid-cols-[104px_minmax(0,1fr)] items-center gap-3 overflow-hidden rounded-[1.5rem] bg-[var(--surface)] p-4 text-[var(--color-heading)] shadow-[0_18px_48px_rgb(18_53_91_/_0.1)] ring-1 ring-[var(--border)] transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--accent-ring)] sm:grid-cols-[148px_minmax(0,1fr)] lg:min-h-0 lg:grid-cols-[160px_minmax(0,1fr)] lg:rounded-[1.35rem] lg:px-5 lg:py-4" href={featuredDish ? publicRestaurantPath(featuredDish.restaurantSlug) : "#platos"}>
-                  <span className="relative h-24 overflow-hidden rounded-[1.25rem] bg-[var(--primary-light)] sm:h-28 lg:h-24">
-                    {featuredDish?.imageUrl && isDisplayImage(featuredDish.imageUrl) ? <Image alt={featuredDish.name} className="object-cover transition duration-300 group-hover:scale-105" fill sizes="160px" src={featuredDish.imageUrl} /> : <BusinessVisual businessType={featuredRestaurant?.restaurant.businessType ?? "other"} className="absolute inset-0 h-full w-full" label={featuredDish?.name ?? "Productos"} />}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block line-clamp-2 text-xl font-black leading-tight sm:text-2xl">{featuredDish?.name ?? "Productos populares"}</span>
-                    <span className="mt-2 block text-sm font-semibold text-[var(--color-secondary-text)]">{featuredDish?.restaurantName ?? "Ver productos"}</span>
-                    <span className="mt-4 inline-flex items-center gap-2 text-sm font-black text-[var(--color-heading)]">
-                      Ver mas
-                      <ArrowRight className="h-4 w-4 text-[var(--accent)]" />
-                    </span>
-                  </span>
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div className="mx-auto max-w-7xl space-y-10 bg-[var(--color-background)] px-4 py-8 sm:px-6 lg:px-8 lg:pt-8">
-        <PendingCartNotice />
-
-        <section id="explorar">
-          <HomeNearbyMobileExplorer
-            businessTypes={baseDirectory.businessTypeCards}
-            categories={rubro ? directory.categoryCards : []}
-            categoria={categoria}
-            directory={directory.restaurants}
-            q={q}
-            rubro={rubro}
-            selectedBusinessTypeLabel={selectedBusinessTypeLabel}
-            selectedCategoryLabel={selectedCategoryLabel}
-            ubicacion={ubicacion}
+        {/* Architectural Midnight Blue Hero */}
+        <section className="relative overflow-hidden bg-[#0B1F36] px-4 pb-6 pt-[calc(0.75rem+env(safe-area-inset-top))] text-white sm:px-6 sm:pb-8 lg:px-8 lg:pb-12 lg:pt-4">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_86%_8%,rgb(199_240_0_/_0.12)_0%,transparent_42%),radial-gradient(circle_at_12%_95%,rgb(39_87_127_/_0.32)_0%,transparent_48%)]"
           />
-
-          <div className="hidden lg:block">
-            <div className="flex items-end justify-between gap-3">
-              <SectionHeader eyebrow="Rubros" title="Explora por tipo de negocio" />
-              <Link className="shrink-0 whitespace-nowrap rounded-full px-2 py-1 text-sm font-black text-[var(--color-heading)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--primary)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--accent-ring)]" href={ubicacion ? `/?ubicacion=${encodeURIComponent(ubicacion)}` : "/"}>
-                Ver todos
+          <div className="relative z-10 mx-auto max-w-7xl">
+            <header className="flex items-center justify-between gap-3 border-b border-white/10 pb-3.5 sm:gap-4">
+              <Link
+                aria-label="Ir al inicio de yopido.shop"
+                className="flex min-w-0 max-w-[146px] items-center rounded-lg outline-none transition focus-visible:ring-2 focus-visible:ring-[#C7F000] min-[390px]:max-w-[168px] sm:max-w-none"
+                href="/"
+              >
+                <BrandLogo className="h-7 w-auto max-w-[146px] min-[390px]:h-8 min-[390px]:max-w-[168px] sm:h-9 sm:max-w-none" priority variant="dark" />
               </Link>
-            </div>
-            <div className="public-scrollbar -mx-4 mt-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0 lg:overflow-visible lg:px-0 lg:pb-0">
-              <div className="flex snap-x gap-3 pr-3 lg:grid lg:grid-cols-4 lg:gap-4 lg:pr-0">
-                {baseDirectory.businessTypeCards.map((businessType) => {
-                  const params = new URLSearchParams();
-                  if (q) params.set("q", q);
-                  if (ubicacion) params.set("ubicacion", ubicacion);
-                  params.set("rubro", businessType.value);
-                  return <BusinessTypeCard active={rubro === businessType.value} businessType={businessType} href={`/?${params.toString()}#explorar`} key={businessType.value} />;
-                })}
+              <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+                <PartnerLoginButton compact tone="onPrimary" />
+                <PublicCustomerAccountButton compact initialMode={miYopidoMode} initialOpen={openMiYopido} />
+                <GroupOrderEntry />
+              </div>
+            </header>
+
+            <div className="mt-5 sm:mt-6 lg:mt-8">
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_380px] lg:items-center">
+                <div className="min-w-0 space-y-4">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.06] px-3 py-1 text-xs font-medium text-white/85">
+                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#C7F000]" />
+                    Pedidos directos · Sin intermediarios
+                  </div>
+                  <h1 className="max-w-2xl text-2xl font-semibold leading-[1.12] tracking-[-0.03em] text-white sm:text-3xl lg:text-[2.5rem]">
+                    {featuredRestaurant ? `Pide en ${featuredRestaurant.restaurant.name} y más locales cercanos` : "Catálogos locales listos para pedir en segundos"}
+                  </h1>
+                  <p className="max-w-xl text-sm leading-relaxed text-white/75 sm:text-base">{featuredHeroSubtitle}</p>
+
+                  <div className="max-w-2xl pt-1">
+                    <HomeSearchAutocomplete
+                      businessTypes={baseDirectory.businessTypeCards}
+                      categories={baseDirectory.categoryCards}
+                      dishes={baseDirectory.dishSuggestions}
+                      initialLocation={ubicacion}
+                      initialOpen={buscar === "1"}
+                      initialQuery={q}
+                      locations={baseDirectory.locations}
+                      restaurants={baseDirectory.restaurants}
+                    />
+                  </div>
+
+                  <div className="max-w-2xl">
+                    <HomeNearestBranchSpotlight restaurants={baseDirectory.restaurants} />
+                  </div>
+                </div>
+
+                {/* Desktop Architectural Feature Card */}
+                <Link
+                  className="group relative hidden overflow-hidden rounded-[var(--radius-dialog)] border border-white/12 bg-white/[0.06] p-4 text-white backdrop-blur-sm transition duration-200 hover:border-white/22 hover:bg-white/[0.09] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C7F000] lg:flex lg:flex-col lg:justify-between"
+                  href={featuredHeroHref}
+                >
+                  <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[var(--radius-card)] bg-[#12355B]">
+                    <Image
+                      alt={featuredHeroTitle}
+                      className="object-cover transition duration-500 group-hover:scale-[1.03]"
+                      fill
+                      priority
+                      sizes="380px"
+                      src={featuredHeroImage}
+                    />
+                    <span className="absolute inset-0 bg-[linear-gradient(180deg,rgb(11_31_54_/_0.05)_0%,rgb(11_31_54_/_0.58)_100%)]" />
+                    <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-md bg-[#0B1F36]/80 px-2.5 py-1 text-xs font-medium text-[#C7F000] backdrop-blur-sm">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {featuredRestaurant ? "Destacado hoy" : "yopido.shop"}
+                    </span>
+                  </div>
+
+                  <div className="mt-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-base font-semibold tracking-[-0.015em] text-white">{featuredHeroTitle}</p>
+                        <p className="mt-0.5 truncate text-xs text-white/70">
+                          {featuredRestaurant?.restaurant.city || featuredBusinessType?.label || "Pedidos online, mesa QR y delivery"}
+                        </p>
+                      </div>
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#C7F000] text-[#0B1F36] transition group-hover:translate-x-0.5">
+                        <ArrowRight className="h-4 w-4" />
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 border-t border-white/10 pt-3 text-xs">
+                      <div className="rounded-lg bg-white/[0.05] px-2.5 py-2">
+                        <span className="block text-[11px] text-white/60">Rubro</span>
+                        <span className="mt-0.5 block truncate font-medium text-white">{featuredBusinessType?.label ?? "Comercios activos"}</span>
+                      </div>
+                      <div className="rounded-lg bg-white/[0.05] px-2.5 py-2">
+                        <span className="block text-[11px] text-white/60">Destacado</span>
+                        <span className="mt-0.5 block truncate font-medium text-white">{featuredDish?.name ?? "Menús en vivo"}</span>
+                      </div>
+                    </div>
+                  </div>
+                </Link>
+              </div>
+
+              <div className="mt-5 lg:hidden">
+                <MobileHeroCarousel restaurants={heroRestaurants.slice(0, 3)} />
               </div>
             </div>
           </div>
         </section>
 
-        {rubro ? (
-          <section className="hidden lg:block">
-            <div className="flex items-end justify-between gap-3">
-              <SectionHeader eyebrow="Categorias" title={selectedBusinessTypeLabel ? `Categorias en ${selectedBusinessTypeLabel}` : "Explora por categorias"} />
-              <Link className="shrink-0 whitespace-nowrap rounded-full px-2 py-1 text-sm font-black text-[var(--color-heading)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--primary)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--accent-ring)]" href={ubicacion ? `/?ubicacion=${encodeURIComponent(ubicacion)}#explorar` : "/#explorar"}>
-                Ver rubros
-              </Link>
-            </div>
-            <div className="public-scrollbar -mx-4 mt-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0 lg:overflow-visible lg:px-0 lg:pb-0">
-              <div className="flex snap-x gap-3 pr-3 lg:grid lg:grid-cols-6 lg:gap-4 lg:pr-0">
+        {/* Main Marketplace Content */}
+        <div className="mx-auto max-w-7xl space-y-10 px-4 py-7 sm:px-6 sm:py-9 lg:px-8">
+          <PendingCartNotice />
+
+          <section id="explorar">
+            <HomeNearbyMobileExplorer
+              businessTypes={baseDirectory.businessTypeCards}
+              categories={rubro ? directory.categoryCards : []}
+              categoria={categoria}
+              directory={directory.restaurants}
+              q={q}
+              rubro={rubro}
+              selectedBusinessTypeLabel={selectedBusinessTypeLabel}
+              selectedCategoryLabel={selectedCategoryLabel}
+              ubicacion={ubicacion}
+            />
+
+            {baseDirectory.businessTypeCards.length ? (
+              <div className="hidden lg:block">
+                <div className="flex items-end justify-between gap-3">
+                  <SectionHeader eyebrow="Rubros" title="Explora por tipo de negocio" />
+                  <Link
+                    className="shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium text-[var(--primary)] transition hover:bg-[var(--primary-light)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+                    href={ubicacion ? `/?ubicacion=${encodeURIComponent(ubicacion)}` : "/"}
+                  >
+                    Ver todos
+                  </Link>
+                </div>
+                <div className="mt-4 grid gap-3 lg:grid-cols-4">
+                  {baseDirectory.businessTypeCards.map((businessType) => {
+                    const params = new URLSearchParams();
+                    if (q) params.set("q", q);
+                    if (ubicacion) params.set("ubicacion", ubicacion);
+                    params.set("rubro", businessType.value);
+                    return (
+                      <BusinessTypeCard
+                        active={rubro === businessType.value}
+                        businessType={businessType}
+                        href={`/?${params.toString()}#explorar`}
+                        key={businessType.value}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+          </section>
+
+          {rubro && directory.categoryCards.length ? (
+            <section className="hidden lg:block">
+              <div className="flex items-end justify-between gap-3">
+                <SectionHeader
+                  eyebrow="Categorías"
+                  title={selectedBusinessTypeLabel ? `Categorías en ${selectedBusinessTypeLabel}` : "Explora por categorías"}
+                />
+                <Link
+                  className="shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium text-[var(--primary)] transition hover:bg-[var(--primary-light)]"
+                  href={ubicacion ? `/?ubicacion=${encodeURIComponent(ubicacion)}#explorar` : "/#explorar"}
+                >
+                  Ver rubros
+                </Link>
+              </div>
+              <div className="mt-4 grid gap-3 lg:grid-cols-6">
                 {directory.categoryCards.map((category) => {
                   const params = new URLSearchParams();
                   if (q) params.set("q", q);
                   if (ubicacion) params.set("ubicacion", ubicacion);
                   if (category.businessType) params.set("rubro", category.businessType);
                   params.set("categoria", category.value);
-                  return <CategoryImageCard active={categoria === category.value} category={category} href={`/?${params.toString()}#restaurantes`} key={category.value} />;
+                  return (
+                    <CategoryImageCard
+                      active={categoria === category.value}
+                      category={category}
+                      href={`/?${params.toString()}#restaurantes`}
+                      key={category.value}
+                    />
+                  );
                 })}
               </div>
-            </div>
+            </section>
+          ) : null}
+
+          <HomeNearbyHighlights restaurants={directory.restaurants} />
+
+          <HomeNearbyRestaurantSection
+            directory={directory.restaurants}
+            selectedBusinessTypeLabel={selectedBusinessTypeLabel}
+            selectedCategoryLabel={selectedCategoryLabel}
+          />
+
+          <section className="grid gap-5 lg:grid-cols-2">
+            <RankingPanel
+              cards={directory.mostVisited}
+              icon={<TrendingUp className="h-4 w-4" />}
+              metric="visitas esta semana"
+              title="Más visitados"
+              value={(card) => card.visits7d}
+            />
+            <RankingPanel
+              cards={directory.mostOrderedRestaurants}
+              icon={<Flame className="h-4 w-4" />}
+              metric="pedidos en 30 días"
+              title="Más pedidos"
+              value={(card) => card.orders30d}
+            />
           </section>
-        ) : null}
 
-        <HomeNearbyHighlights restaurants={directory.restaurants} />
-
-        <HomeNearbyRestaurantSection
-          directory={directory.restaurants}
-          selectedBusinessTypeLabel={selectedBusinessTypeLabel}
-          selectedCategoryLabel={selectedCategoryLabel}
-        />
-
-        <section className="grid gap-6 lg:grid-cols-2">
-          <RankingPanel cards={directory.mostVisited} icon={<TrendingUp className="h-5 w-5" />} metric="visitas esta semana" title="Mas visitados" value={(card) => card.visits7d} />
-          <RankingPanel cards={directory.mostOrderedRestaurants} icon={<Flame className="h-5 w-5" />} metric="pedidos 30d" title="Mas pedidos" value={(card) => card.orders30d} />
-        </section>
-
-        <section className="space-y-4" id="platos">
-          <SectionHeader eyebrow="Productos" title="Productos mas pedidos" />
-          {directory.mostOrderedDishes.length ? (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {directory.mostOrderedDishes.map((dish) => (
-                <DishCard dish={dish} key={dish.id} />
-              ))}
-            </div>
-          ) : (
-            <Card className="p-6 text-sm font-semibold text-[var(--color-secondary-text)]">Aun no hay productos con pedidos registrados.</Card>
-          )}
-        </section>
-      </div>
+          <section className="space-y-4" id="platos">
+            <SectionHeader eyebrow="Productos" title="Productos más pedidos" />
+            {directory.mostOrderedDishes.length ? (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {directory.mostOrderedDishes.map((dish) => (
+                  <DishCard dish={dish} key={dish.id} />
+                ))}
+              </div>
+            ) : (
+              <Card className="flex flex-col items-center justify-center gap-2 py-9 text-center">
+                <div className="grid h-10 w-10 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] text-[var(--primary)]">
+                  <Utensils className="h-4 w-4" />
+                </div>
+                <p className="text-sm font-semibold text-[var(--text)]">Aún no hay productos con pedidos registrados</p>
+                <p className="max-w-sm text-xs leading-relaxed text-[var(--muted)]">
+                  Cuando los comercios publiquen su catálogo y reciban órdenes, los platos favoritos aparecerán aquí.
+                </p>
+              </Card>
+            )}
+          </section>
+        </div>
       </HomeLocationProvider>
     </main>
   );
@@ -273,8 +337,8 @@ export default async function Home({
 function SectionHeader({ eyebrow, title }: { eyebrow: string; title: string }) {
   return (
     <div>
-      <p className="text-xs font-black uppercase tracking-[0.16em] text-[var(--accent)]">{eyebrow}</p>
-      <h2 className="mt-1 text-2xl font-black sm:text-3xl">{title}</h2>
+      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">{eyebrow}</p>
+      <h2 className="mt-0.5 text-xl font-semibold tracking-[-0.02em] text-[var(--text)] sm:text-2xl">{title}</h2>
     </div>
   );
 }
@@ -291,15 +355,21 @@ function CategoryImageCard({
   return (
     <Link
       className={cn(
-        "group flex min-h-24 w-36 shrink-0 snap-start flex-col items-center justify-center gap-2 rounded-[1.15rem] border bg-[var(--surface)] p-3 text-center shadow-[0_16px_42px_rgb(18_53_91_/_0.08)] transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--accent-ring)] sm:min-h-28 sm:w-44 lg:min-h-28 lg:w-auto",
-        active ? "border-[var(--accent)] bg-[var(--accent-soft)] ring-4 ring-[var(--accent-ring)]" : "border-[var(--border)]",
+        "group flex min-h-24 flex-col items-center justify-center gap-2 rounded-[var(--radius-card)] border bg-[var(--surface)] p-3 text-center shadow-[var(--shadow-card)] transition duration-150 hover:-translate-y-px hover:border-[var(--color-border-strong)] hover:shadow-[var(--shadow-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+        active ? "border-[var(--primary)] bg-[var(--primary-light)]" : "border-[var(--border)]",
       )}
       href={href}
     >
-      <div className={cn("grid h-12 w-12 place-items-center rounded-[1rem] ring-1 ring-[var(--border)] transition group-hover:shadow-[var(--shadow-glow)] sm:h-14 sm:w-14", categoryIconTone(category.value, category.label), active && "bg-[var(--accent)] text-[var(--primary)] shadow-[var(--shadow-glow)]")}>
+      <div
+        className={cn(
+          "grid h-11 w-11 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] transition",
+          categoryIconTone(category.value, category.label),
+          active && "border-[var(--primary)] bg-[var(--primary)] text-white",
+        )}
+      >
         <CategoryIcon label={category.label} value={category.value} />
       </div>
-      <span className="line-clamp-2 block w-full text-balance text-xs font-black leading-tight text-[var(--color-heading)] sm:text-sm">{category.label}</span>
+      <span className="line-clamp-2 block w-full text-balance text-xs font-semibold leading-snug text-[var(--text)]">{category.label}</span>
     </Link>
   );
 }
@@ -316,17 +386,24 @@ function BusinessTypeCard({
   return (
     <Link
       className={cn(
-        "group flex min-h-24 w-[232px] shrink-0 snap-start items-center gap-3 rounded-[1.2rem] border bg-[var(--surface)] p-3 text-left shadow-[0_16px_42px_rgb(18_53_91_/_0.08)] transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--accent-ring)] sm:w-[250px] lg:min-h-[104px] lg:w-auto",
-        active ? "border-[var(--accent)] bg-[var(--accent-soft)] ring-4 ring-[var(--accent-ring)]" : "border-[var(--border)]",
+        "group flex min-h-20 items-center gap-3 rounded-[var(--radius-card)] border bg-[var(--surface)] p-3.5 text-left shadow-[var(--shadow-card)] transition duration-150 hover:-translate-y-px hover:border-[var(--color-border-strong)] hover:shadow-[var(--shadow-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+        active ? "border-[var(--primary)] bg-[var(--primary-light)]" : "border-[var(--border)]",
       )}
       href={href}
     >
-        <div className={cn("grid h-12 w-12 shrink-0 place-items-center rounded-[1rem] bg-[var(--surface)] ring-1 ring-[var(--border)] sm:h-14 sm:w-14", businessTypeIconTone(businessType.value))}>
+      <div
+        className={cn(
+          "grid h-11 w-11 shrink-0 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)]",
+          businessTypeIconTone(businessType.value),
+        )}
+      >
         <BusinessTypeIcon value={businessType.value} />
       </div>
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 block text-sm font-black leading-tight text-[var(--color-heading)] sm:text-base">{businessType.label}</span>
-        <span className="mt-1 block text-xs font-semibold text-[var(--color-secondary-text)]">{businessType.count} locales</span>
+        <span className="line-clamp-1 block text-sm font-semibold text-[var(--text)]">{businessType.label}</span>
+        <span className="mt-0.5 block text-xs tabular-nums text-[var(--muted)]">
+          {businessType.count} {businessType.count === 1 ? "local" : "locales"}
+        </span>
       </span>
     </Link>
   );
@@ -345,7 +422,7 @@ function businessTypeIconTone(value: string) {
 }
 
 function BusinessTypeIcon({ value }: { value: string }) {
-  const className = "h-7 w-7";
+  const className = "h-5 w-5";
 
   if (value === "food") return <Utensils className={className} />;
   if (value === "fashion") return <Shirt className={className} />;
@@ -362,30 +439,30 @@ function BusinessTypeIcon({ value }: { value: string }) {
 function categoryIconTone(value: string, label: string) {
   const text = `${value} ${label}`.toLowerCase();
 
-  if (text.includes("hamb") || text.includes("burger") || text.includes("carne")) return "bg-amber-100 text-amber-700";
-  if (text.includes("pizza")) return "bg-orange-100 text-orange-700";
-  if (text.includes("sushi") || text.includes("japon")) return "bg-rose-100 text-rose-700";
-  if (text.includes("beb") || text.includes("refresco") || text.includes("drink")) return "bg-sky-100 text-sky-700";
-  if (text.includes("post") || text.includes("dulce") || text.includes("helad")) return "bg-pink-100 text-pink-700";
-  if (text.includes("ensal") || text.includes("salud") || text.includes("vegan")) return "bg-emerald-100 text-emerald-700";
-  if (text.includes("pollo")) return "bg-yellow-100 text-yellow-700";
+  if (text.includes("hamb") || text.includes("burger") || text.includes("carne")) return "bg-amber-50 text-amber-700";
+  if (text.includes("pizza")) return "bg-orange-50 text-orange-700";
+  if (text.includes("sushi") || text.includes("japon")) return "bg-rose-50 text-rose-700";
+  if (text.includes("beb") || text.includes("refresco") || text.includes("drink")) return "bg-sky-50 text-sky-700";
+  if (text.includes("post") || text.includes("dulce") || text.includes("helad")) return "bg-pink-50 text-pink-700";
+  if (text.includes("ensal") || text.includes("salud") || text.includes("vegan")) return "bg-emerald-50 text-emerald-700";
+  if (text.includes("pollo")) return "bg-yellow-50 text-yellow-700";
   if (text.includes("cafe") || text.includes("coffee")) return "bg-stone-100 text-stone-700";
-  if (text.includes("sand") || text.includes("combo")) return "bg-cyan-100 text-cyan-700";
-  if (text.includes("ropa") || text.includes("lenceria") || text.includes("accesorio")) return "bg-fuchsia-100 text-fuchsia-700";
-  if (text.includes("zapato") || text.includes("zapatilla") || text.includes("sandalia") || text.includes("bota")) return "bg-violet-100 text-violet-700";
-  if (text.includes("farm") || text.includes("dermo") || text.includes("suplement") || text.includes("orto")) return "bg-emerald-100 text-emerald-700";
-  if (text.includes("super") || text.includes("market") || text.includes("panader") || text.includes("fruta")) return "bg-lime-100 text-lime-700";
-  if (text.includes("belleza") || text.includes("barber") || text.includes("maquill") || text.includes("skin") || text.includes("perfume")) return "bg-rose-100 text-rose-700";
-  if (text.includes("hogar") || text.includes("mueble") || text.includes("decor") || text.includes("ferreter")) return "bg-orange-100 text-orange-700";
-  if (text.includes("celular") || text.includes("comput") || text.includes("tech") || text.includes("gaming")) return "bg-sky-100 text-sky-700";
-  if (text.includes("lavander") || text.includes("imprent") || text.includes("papeler") || text.includes("mensaj")) return "bg-indigo-100 text-indigo-700";
+  if (text.includes("sand") || text.includes("combo")) return "bg-cyan-50 text-cyan-700";
+  if (text.includes("ropa") || text.includes("lenceria") || text.includes("accesorio")) return "bg-fuchsia-50 text-fuchsia-700";
+  if (text.includes("zapato") || text.includes("zapatilla") || text.includes("sandalia") || text.includes("bota")) return "bg-violet-50 text-violet-700";
+  if (text.includes("farm") || text.includes("dermo") || text.includes("suplement") || text.includes("orto")) return "bg-emerald-50 text-emerald-700";
+  if (text.includes("super") || text.includes("market") || text.includes("panader") || text.includes("fruta")) return "bg-lime-50 text-lime-700";
+  if (text.includes("belleza") || text.includes("barber") || text.includes("maquill") || text.includes("skin") || text.includes("perfume")) return "bg-rose-50 text-rose-700";
+  if (text.includes("hogar") || text.includes("mueble") || text.includes("decor") || text.includes("ferreter")) return "bg-orange-50 text-orange-700";
+  if (text.includes("celular") || text.includes("comput") || text.includes("tech") || text.includes("gaming")) return "bg-sky-50 text-sky-700";
+  if (text.includes("lavander") || text.includes("imprent") || text.includes("papeler") || text.includes("mensaj")) return "bg-indigo-50 text-indigo-700";
 
-  return "bg-lime-100 text-[var(--primary)]";
+  return "bg-[var(--primary-light)] text-[var(--primary)]";
 }
 
 function CategoryIcon({ value, label }: { value: string; label: string }) {
   const text = `${value} ${label}`.toLowerCase();
-  const className = "h-7 w-7";
+  const className = "h-5 w-5";
 
   if (text.includes("hamb") || text.includes("burger") || text.includes("carne")) return <Beef className={className} />;
   if (text.includes("pizza")) return <Pizza className={className} />;
@@ -429,83 +506,52 @@ function initials(value: string) {
     .toUpperCase();
 }
 
-function businessVisualClasses(businessType: BusinessType) {
-  if (businessType === "fashion") return "from-[#3A1F2B] via-[#A44A6A] to-[#F1B7A4] text-white";
-  if (businessType === "footwear") return "from-[#2B2348] via-[#6F4BC4] to-[#D6C4FF] text-white";
-  if (businessType === "pharmacy") return "from-[#073B35] via-[#0F8A70] to-[#BFF4E8] text-white";
-  if (businessType === "market") return "from-[#204015] via-[#72A51C] to-[#EAF7B4] text-white";
-  if (businessType === "beauty") return "from-[#43142C] via-[#C44E86] to-[#FFD0E5] text-white";
-  if (businessType === "home") return "from-[#3D2517] via-[#B97842] to-[#F7D4A8] text-white";
-  if (businessType === "electronics") return "from-[#071B3A] via-[#1464B4] to-[#A8DAFF] text-white";
-  if (businessType === "services") return "from-[#171B39] via-[#4F5CC7] to-[#CAD4FF] text-white";
-  return "from-[#082441] via-[#12355B] to-[#27577F] text-white";
-}
-
-function BusinessVisualIcon({ businessType, className = "h-8 w-8" }: { businessType: BusinessType; className?: string }) {
-  if (businessType === "food") return <Utensils className={className} />;
-  if (businessType === "fashion") return <Shirt className={className} />;
-  if (businessType === "footwear") return <ShoppingBag className={className} />;
-  if (businessType === "pharmacy") return <Pill className={className} />;
-  if (businessType === "market") return <Store className={className} />;
-  if (businessType === "beauty") return <Sparkles className={className} />;
-  if (businessType === "home") return <House className={className} />;
-  if (businessType === "electronics") return <Smartphone className={className} />;
-  if (businessType === "services") return <Briefcase className={className} />;
-  return <Store className={className} />;
-}
-
-function BusinessVisual({ businessType, label, className }: { businessType: BusinessType; label: string; className?: string }) {
-  return (
-    <span className={cn("relative grid overflow-hidden bg-gradient-to-br", businessVisualClasses(businessType), className)}>
-      <span className="absolute inset-0 bg-[radial-gradient(circle_at_18%_18%,rgb(255_255_255_/_0.35),transparent_28%),radial-gradient(circle_at_82%_20%,rgb(255_255_255_/_0.22),transparent_24%),linear-gradient(135deg,transparent_0%,rgb(255_255_255_/_0.16)_48%,transparent_49%)]" />
-      <span className="absolute -right-8 -top-8 h-24 w-24 rounded-full border border-white/24" />
-      <span className="relative z-10 grid h-full w-full place-items-center">
-        <span className="grid h-14 w-14 place-items-center rounded-[1.2rem] bg-white/18 shadow-xl ring-1 ring-white/24 backdrop-blur">
-          <BusinessVisualIcon businessType={businessType} className="h-7 w-7" />
-        </span>
-      </span>
-      <span className="absolute bottom-2 left-3 z-10 text-[9px] font-black uppercase tracking-[0.16em] text-white/58">{initials(label) || "YP"}</span>
-    </span>
-  );
-}
-
 function restaurantHeroSubtitle(card: PublicRestaurantCard) {
   if (card.isTemporarilyClosed) return card.currentAnnouncement?.title || "Cerrado temporalmente";
-  return card.currentAnnouncement?.title || card.popularProducts.slice(0, 2).join(" | ") || card.categories.slice(0, 2).join(" | ") || card.restaurant.city || `${businessCatalogLabelTitle(card.restaurant.businessType)} disponible`;
+  return (
+    card.currentAnnouncement?.title ||
+    card.popularProducts.slice(0, 2).join(" · ") ||
+    card.categories.slice(0, 2).join(" · ") ||
+    card.restaurant.city ||
+    `${businessCatalogLabelTitle(card.restaurant.businessType)} disponible`
+  );
 }
 
 function MobileHeroCarousel({ restaurants }: { restaurants: PublicRestaurantCard[] }) {
   if (!restaurants.length) return null;
 
   return (
-    <div className="lg:hidden">
+    <div>
       <div className="public-scrollbar -mx-4 overflow-x-auto px-4 pb-2">
         <div className="flex snap-x snap-mandatory gap-3 pr-4">
           {restaurants.map((card, index) => {
             const imageSrc = isDisplayImage(card.restaurant.bannerUrl) ? card.restaurant.bannerUrl : defaultProductImage;
             return (
               <Link
-                className="group relative min-h-[210px] w-[82vw] max-w-[340px] shrink-0 snap-start overflow-hidden rounded-[1.6rem] bg-[var(--primary-dark)] text-[var(--color-on-primary)] shadow-[0_22px_60px_rgb(2_10_18_/_0.26)] ring-1 ring-white/14 transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--accent-ring)] min-[390px]:min-h-[226px]"
+                className="group relative min-h-[196px] w-[84vw] max-w-[340px] shrink-0 snap-start overflow-hidden rounded-[var(--radius-card)] border border-white/12 bg-[#12355B] text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C7F000]"
                 href={publicRestaurantPath(card.restaurant.slug)}
                 key={card.restaurant.id}
               >
-                <Image alt={card.restaurant.name} className="object-cover transition duration-500 group-hover:scale-105" fill priority={index === 0} sizes="85vw" src={imageSrc} />
-                <span className="absolute inset-0 bg-[linear-gradient(180deg,rgb(5_17_31_/_0.08)_0%,rgb(5_17_31_/_0.4)_46%,rgb(5_17_31_/_0.88)_100%)]" />
+                <Image
+                  alt={card.restaurant.name}
+                  className="object-cover transition duration-500 group-hover:scale-105"
+                  fill
+                  priority={index === 0}
+                  sizes="85vw"
+                  src={imageSrc}
+                />
+                <span className="absolute inset-0 bg-[linear-gradient(180deg,rgb(11_31_54_/_0.12)_0%,rgb(11_31_54_/_0.52)_50%,rgb(11_31_54_/_0.92)_100%)]" />
                 <span className="absolute inset-x-0 bottom-0 z-10 p-4">
-                  <span className="mb-3 inline-flex w-fit items-center gap-2 rounded-full bg-[var(--accent)] px-3 py-1.5 text-xs font-black text-[var(--primary)] shadow-[var(--shadow-glow)]">
+                  <span className="mb-2.5 inline-flex w-fit items-center gap-1.5 rounded-md bg-[#C7F000] px-2 py-0.5 text-xs font-semibold text-[#0B1F36]">
                     <TrendingUp className="h-3.5 w-3.5" />
-                    #{index + 1} mas usado
+                    #{index + 1} más usado
                   </span>
                   <span className="flex items-end gap-3">
                     <RestaurantLogo card={card} size="sm" />
-                    <span className="min-w-0 flex-1 pb-0.5">
-                      <span className="block truncate text-2xl font-black leading-tight">{card.restaurant.name}</span>
-                      <span className="mt-1 block line-clamp-2 text-sm font-semibold leading-5 text-[var(--color-on-primary-muted)]">{restaurantHeroSubtitle(card)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-lg font-semibold leading-tight">{card.restaurant.name}</span>
+                      <span className="mt-0.5 block line-clamp-1 text-xs text-white/75">{restaurantHeroSubtitle(card)}</span>
                     </span>
-                  </span>
-                  <span className="mt-4 inline-flex w-fit items-center gap-2 rounded-full bg-white/92 px-4 py-2 text-sm font-black text-[var(--primary)] shadow-lg backdrop-blur">
-                    Ver local
-                    <ArrowRight className="h-4 w-4" />
                   </span>
                 </span>
               </Link>
@@ -513,23 +559,27 @@ function MobileHeroCarousel({ restaurants }: { restaurants: PublicRestaurantCard
           })}
         </div>
       </div>
-      <div aria-hidden="true" className="mt-2 flex justify-center gap-1.5">
-        {restaurants.map((card, index) => (
-          <span className={cn("h-1.5 rounded-full", index === 0 ? "w-6 bg-[var(--accent)]" : "w-1.5 bg-white/34")} key={card.restaurant.id} />
-        ))}
-      </div>
     </div>
   );
 }
 
 function RestaurantLogo({ card, size = "md" }: { card: PublicRestaurantCard; size?: "sm" | "md" }) {
   const isImage = isDisplayImage(card.restaurant.logoUrl);
-  const className = size === "sm" ? "h-16 w-16 rounded-2xl" : "h-20 w-20 rounded-[1.25rem]";
+  const className = size === "sm" ? "h-12 w-12 rounded-lg" : "h-16 w-16 rounded-xl";
   const textLogo = initials(card.restaurant.name);
 
   return (
-    <span className={cn("grid shrink-0 place-items-center overflow-hidden bg-[var(--primary)] text-xl font-black text-[var(--color-on-primary)] ring-1 ring-[var(--border)]", className)}>
-      {isImage ? <Image alt={card.restaurant.name} className="h-full w-full object-cover" height={80} src={card.restaurant.logoUrl} width={80} /> : <span aria-hidden="true">{textLogo || <Store className="h-5 w-5" />}</span>}
+    <span
+      className={cn(
+        "grid shrink-0 place-items-center overflow-hidden bg-[var(--primary)] text-sm font-semibold text-[var(--color-on-primary)] ring-1 ring-white/20",
+        className,
+      )}
+    >
+      {isImage ? (
+        <Image alt={card.restaurant.name} className="h-full w-full object-cover" height={64} src={card.restaurant.logoUrl} width={64} />
+      ) : (
+        <span aria-hidden="true">{textLogo || <Store className="h-4 w-4" />}</span>
+      )}
     </span>
   );
 }
@@ -548,21 +598,42 @@ function RankingPanel({
   icon: ReactNode;
 }) {
   return (
-    <section className="space-y-4">
+    <section className="space-y-3">
       <SectionHeader eyebrow="Ranking" title={title} />
-      <Card className="space-y-3 p-4">
-        {cards.map((card, index) => (
-          <Link className="grid grid-cols-[36px_56px_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl bg-[var(--color-surface)] p-2 ring-1 ring-transparent transition hover:-translate-y-0.5 hover:bg-[var(--primary-light)] hover:ring-[var(--border)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--accent-ring)]" href={publicRestaurantPath(card.restaurant.slug)} key={card.restaurant.id}>
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-[var(--accent)] text-sm font-black text-[var(--primary)]">{index + 1}</span>
-            <RestaurantLogo card={card} size="sm" />
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-black">{card.restaurant.name}</span>
-              <span className="block truncate text-xs font-semibold text-[var(--color-secondary-text)]">{value(card)} {metric}</span>
+      <Card className="p-3 sm:p-4">
+        {cards.length ? (
+          <div className="divide-y divide-[var(--border)]">
+            {cards.map((card, index) => (
+              <Link
+                className="grid grid-cols-[28px_48px_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-2 py-2.5 transition hover:bg-[var(--color-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+                href={publicRestaurantPath(card.restaurant.slug)}
+                key={card.restaurant.id}
+              >
+                <span className="grid h-7 w-7 place-items-center rounded-md bg-[var(--primary-light)] text-xs font-semibold tabular-nums text-[var(--primary)]">
+                  {index + 1}
+                </span>
+                <RestaurantLogo card={card} size="sm" />
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-[var(--text)]">{card.restaurant.name}</span>
+                  <span className="block truncate text-xs tabular-nums text-[var(--muted)]">
+                    {value(card)} {metric}
+                  </span>
+                </span>
+                <span className="text-[var(--muted)]">{icon}</span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <div className="flex items-center gap-3 px-2 py-4 text-sm text-[var(--muted)]">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] text-[var(--primary)]">
+              {icon}
             </span>
-            <span className="text-[var(--primary)]">{icon}</span>
-          </Link>
-        ))}
-        {!cards.length ? <p className="text-sm font-semibold text-[var(--color-secondary-text)]">Sin datos suficientes todavia.</p> : null}
+            <div>
+              <p className="font-medium text-[var(--text)]">Sin datos suficientes todavía</p>
+              <p className="text-xs text-[var(--muted)]">Este ranking se actualiza automáticamente con la actividad pública.</p>
+            </div>
+          </div>
+        )}
       </Card>
     </section>
   );
@@ -571,18 +642,24 @@ function RankingPanel({
 function DishCard({ dish }: { dish: PublicDishCard }) {
   const imageSrc = isDisplayImage(dish.imageUrl) ? dish.imageUrl : defaultProductImage;
   return (
-    <Link className="overflow-hidden rounded-[1.25rem] bg-[var(--surface)] shadow-sm ring-1 ring-[var(--border)] transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--accent-ring)]" href={publicRestaurantPath(dish.restaurantSlug)}>
-      <div className="relative aspect-[4/3] bg-[var(--primary-light)]">
-        <Image alt={dish.name} className="object-cover" fill sizes="(min-width:1024px) 25vw, 50vw" src={imageSrc} />
-        <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 py-1 text-xs font-black text-[var(--primary)] shadow-[var(--shadow-glow)]">
-          <Flame className="h-3.5 w-3.5" />
-          {dish.orderCount} pedidos
+    <Link
+      className="group overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-card)] transition duration-150 hover:-translate-y-px hover:border-[var(--color-border-strong)] hover:shadow-[var(--shadow-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+      href={publicRestaurantPath(dish.restaurantSlug)}
+    >
+      <div className="relative aspect-[4/3] bg-[var(--color-surface)]">
+        <Image alt={dish.name} className="object-cover transition duration-300 group-hover:scale-[1.03]" fill sizes="(min-width:1024px) 25vw, 50vw" src={imageSrc} />
+        <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-md bg-[#0B1F36]/85 px-2 py-0.5 text-xs font-medium text-[#C7F000] backdrop-blur-sm">
+          <Flame className="h-3 w-3" />
+          <span className="tabular-nums">{dish.orderCount}</span> pedidos
         </span>
       </div>
-      <div className="p-4">
-        <p className="text-xs font-black uppercase text-[var(--primary)]">{dish.restaurantName}</p>
-        <h3 className="mt-1 line-clamp-2 text-lg font-black">{dish.name}</h3>
-        <p className="mt-3 inline-flex rounded-full bg-[var(--accent)] px-3 py-1 text-sm font-black text-[var(--primary)]">{formatMoney(dish.price)}</p>
+      <div className="p-3.5">
+        <p className="truncate text-xs font-medium text-[var(--muted)]">{dish.restaurantName}</p>
+        <h3 className="mt-0.5 line-clamp-2 text-sm font-semibold leading-snug text-[var(--text)]">{dish.name}</h3>
+        <div className="mt-3 flex items-center justify-between">
+          <span className="text-sm font-semibold tabular-nums text-[var(--primary)]">{formatMoney(dish.price)}</span>
+          <Badge tone="lime">Pedir</Badge>
+        </div>
       </div>
     </Link>
   );

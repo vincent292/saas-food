@@ -1,12 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { AlertTriangle, Bike, ChevronLeft, MapPin, Route, ShoppingBag, Store, WalletCards } from "lucide-react";
+import { AlertTriangle, ArrowRight, Bike, ChevronLeft, MapPin, Route, ShoppingBag, Store, WalletCards } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { createPublicMultisiteOrderAction } from "@/app/pedido/multi/actions";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { GoogleLocationFields } from "@/components/location/GoogleLocationFields";
-import { Button } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/Badge";
+import { Button, buttonClasses } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Input, Select } from "@/components/ui/Input";
 import { planMultisiteGroupOrder } from "@/lib/group-orders/multisite-planner";
 import { clearCart, listActiveCarts, type StoredRestaurantCart } from "@/lib/utils/cart";
 import { formatDistance } from "@/lib/utils/geo-distance";
@@ -43,7 +47,7 @@ const errorLabels: Record<string, string> = {
 function SubmitButton({ disabled }: { disabled: boolean }) {
   const { pending } = useFormStatus();
   return (
-    <Button className="w-full" disabled={disabled || pending} type="submit">
+    <Button className="mt-4 w-full" disabled={disabled || pending} size="lg" type="submit">
       <WalletCards className="h-4 w-4" />
       {pending ? "Creando pedido..." : "Confirmar un solo pedido"}
     </Button>
@@ -78,13 +82,15 @@ export function MultisiteCheckoutClient({ error, restaurants }: { error?: string
     const candidates = selected.flatMap((cart) => {
       const restaurant = restaurants.find((candidate) => candidate.id === cart.restaurantId);
       if (restaurant?.latitude == null || restaurant.longitude == null) return [];
-      return [{
-        id: restaurant.id,
-        restaurantId: restaurant.id,
-        name: restaurant.name,
-        location: { latitude: restaurant.latitude, longitude: restaurant.longitude },
-        prepTimeMinutes: 16,
-      }];
+      return [
+        {
+          id: restaurant.id,
+          restaurantId: restaurant.id,
+          name: restaurant.name,
+          location: { latitude: restaurant.latitude, longitude: restaurant.longitude },
+          prepTimeMinutes: 16,
+        },
+      ];
     });
     if (candidates.length !== selected.length) return null;
     return planMultisiteGroupOrder({
@@ -107,9 +113,23 @@ export function MultisiteCheckoutClient({ error, restaurants }: { error?: string
   const formCarts = selected.map((cart) => ({
     restaurantId: cart.restaurantId,
     restaurantSlug: cart.restaurantSlug,
-    items: cart.items.map((item) => ({ productId: item.productId, variantId: item.variantId, optionIds: item.optionIds ?? [], quantity: item.quantity, notes: item.notes })),
+    items: cart.items.map((item) => ({
+      productId: item.productId,
+      variantId: item.variantId,
+      optionIds: item.optionIds ?? [],
+      quantity: item.quantity,
+      notes: item.notes,
+    })),
   }));
-  const canSubmit = !tooManyCarts && selected.length >= 2 && selected.length <= 3 && Boolean(deliveryLocation) && Boolean(plan?.feasible) && Number.isFinite(selectedFee) && selectedFee >= (plan?.riderPricing.customerMinimumFee ?? Infinity) && selectedFee <= (plan?.riderPricing.customerMaximumFee ?? -Infinity);
+  const canSubmit =
+    !tooManyCarts &&
+    selected.length >= 2 &&
+    selected.length <= 3 &&
+    Boolean(deliveryLocation) &&
+    Boolean(plan?.feasible) &&
+    Number.isFinite(selectedFee) &&
+    selectedFee >= (plan?.riderPricing.customerMinimumFee ?? Infinity) &&
+    selectedFee <= (plan?.riderPricing.customerMaximumFee ?? -Infinity);
 
   function removeCart(slug: string) {
     clearCart(slug);
@@ -117,33 +137,79 @@ export function MultisiteCheckoutClient({ error, restaurants }: { error?: string
   }
 
   return (
-    <main className="public-brand-theme min-h-screen bg-[var(--color-background)] px-4 py-6 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-4xl">
-        <Link className="inline-flex items-center gap-2 text-sm font-black text-[var(--primary)]" href="/">
-          <ChevronLeft className="h-4 w-4" /> Volver a yopido.shop
-        </Link>
-        <header className="mt-5 rounded-[2rem] bg-[var(--primary)] p-6 text-white shadow-[0_24px_70px_rgb(18_53_91_/_0.2)] sm:p-8">
-          <div className="flex items-start gap-4">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white/15"><Route className="h-6 w-6" /></span>
-            <div>
-              <p className="text-sm font-bold text-white/75">Pedido multi-comercio</p>
-              <h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">Un solo checkout, una sola moto</h1>
-              <p className="mt-2 max-w-2xl text-sm font-semibold leading-6 text-white/80">Agrupamos hasta tres locales cercanos, calculamos el orden de recojo y el cliente paga una sola entrega en efectivo al recibir.</p>
+    <main className="public-brand-theme flex-1 bg-[var(--color-background)]">
+      {/* Architectural Top Bar */}
+      <div className="border-b border-[var(--border)] bg-[var(--surface)]">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <Link className="inline-flex items-center gap-2 text-sm font-medium text-[var(--color-secondary-text)] transition hover:text-[var(--primary)]" href="/">
+            <ChevronLeft className="h-4 w-4" />
+            Volver al inicio
+          </Link>
+          <Link aria-label="yopido.shop" href="/">
+            <BrandLogo className="h-6 w-auto" variant="light" />
+          </Link>
+        </div>
+      </div>
+
+      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <header className="relative overflow-hidden rounded-[var(--radius-dialog)] bg-[#0B1F36] p-6 text-white shadow-[var(--shadow-primary)] sm:p-7">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_92%_12%,rgb(199_240_0_/_0.14)_0%,transparent_44%)]" />
+          <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3.5">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[var(--radius-control)] border border-white/15 bg-white/10 text-[#C7F000]">
+                <Route className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#C7F000]">Pedido multi-comercio</p>
+                <h1 className="mt-1 text-2xl font-semibold tracking-[-0.025em] text-white sm:text-[1.75rem]">Un solo checkout, una sola moto</h1>
+                <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-white/75">
+                  Agrupamos hasta tres locales cercanos, optimizamos el orden de recojo y pagas una sola entrega al recibir.
+                </p>
+              </div>
+            </div>
+            <div className="hidden shrink-0 items-center gap-2 sm:flex">
+              <span className="rounded-md border border-white/15 bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-white/85">Hasta 3 locales</span>
+              <span className="rounded-md border border-white/15 bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-white/85">Radio 3 km</span>
             </div>
           </div>
         </header>
 
-        {error ? <p className="mt-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-800">{errorLabels[error] ?? "Revisa el pedido e inténtalo de nuevo."}</p> : null}
+        {error ? (
+          <div role="alert" className="mt-5 flex items-start gap-2.5 rounded-[var(--radius-control)] border border-[rgb(220_38_38_/_0.2)] bg-[var(--color-danger-soft)] px-4 py-3 text-sm font-medium text-[var(--color-danger-strong)]">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{errorLabels[error] ?? "Revisa el pedido e inténtalo de nuevo."}</span>
+          </div>
+        ) : null}
 
         {!carts.length ? (
-          <section className="mt-6 rounded-[2rem] border border-dashed border-[var(--border)] bg-white p-8 text-center">
-            <ShoppingBag className="mx-auto h-10 w-10 text-[var(--primary)]" />
-            <h2 className="mt-4 text-xl font-black text-[var(--color-heading)]">Todavía no tienes carritos para unir</h2>
-            <p className="mt-2 text-sm font-semibold text-[var(--color-secondary-text)]">Agrega productos desde al menos dos menús de yopido.shop y vuelve aquí.</p>
-            <Link className="mt-5 inline-flex rounded-full bg-[var(--primary)] px-5 py-3 text-sm font-black text-white" href="/">Explorar locales</Link>
-          </section>
+          <Card className="mt-6 flex flex-col items-center justify-center rounded-[var(--radius-dialog)] px-6 py-12 text-center sm:py-14">
+            <div className="grid h-12 w-12 place-items-center rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--color-surface)] text-[var(--primary)]">
+              <ShoppingBag className="h-5 w-5" />
+            </div>
+            <h2 className="mt-4 text-lg font-semibold tracking-[-0.02em] text-[var(--text)]">Todavía no tienes carritos para unir</h2>
+            <p className="mt-1.5 max-w-md text-sm leading-relaxed text-[var(--muted)]">
+              Agrega productos desde al menos dos menús de yopido.shop y vuelve aquí para combinarlos en un solo envío.
+            </p>
+            <div className="mt-6 grid w-full max-w-lg gap-2.5 text-left sm:grid-cols-3">
+              {[
+                { step: "1", title: "Elige 2 o 3 locales", desc: "Agrega productos a cada carrito" },
+                { step: "2", title: "Marca tu entrega", desc: "Calculamos la ruta óptima" },
+                { step: "3", title: "Una sola moto", desc: "Ahorra en el costo de envío" },
+              ].map((item) => (
+                <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] p-3" key={item.step}>
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[var(--primary)] text-xs font-semibold text-white">{item.step}</span>
+                  <p className="mt-2 text-xs font-semibold text-[var(--text)]">{item.title}</p>
+                  <p className="mt-0.5 text-xs text-[var(--muted)]">{item.desc}</p>
+                </div>
+              ))}
+            </div>
+            <Link className={buttonClasses("primary", "mt-6", "lg")} href="/">
+              Explorar locales
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </Card>
         ) : (
-          <form action={createPublicMultisiteOrderAction} className="mt-6 grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
+          <form action={createPublicMultisiteOrderAction} className="mt-6 grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
             <input name="requestId" type="hidden" value={requestId} />
             <input name="cartsJson" type="hidden" value={JSON.stringify(formCarts)} />
             <input name="deliveryLatitude" type="hidden" value={deliveryLocation?.latitude ?? ""} />
@@ -151,52 +217,192 @@ export function MultisiteCheckoutClient({ error, restaurants }: { error?: string
             <input name="deliveryMapsUrl" type="hidden" value={deliveryLocation?.mapsUrl ?? ""} />
 
             <div className="space-y-5">
-              <section className="rounded-[1.75rem] border border-[var(--border)] bg-white p-5 shadow-sm">
-                <div className="flex items-center gap-3"><Store className="h-5 w-5 text-[var(--primary)]" /><div><h2 className="font-black text-[var(--color-heading)]">Locales y productos</h2><p className="text-xs font-semibold text-[var(--color-secondary-text)]">Máximo 3 locales en una ruta.</p></div></div>
-                <div className="mt-4 space-y-3">
+              <Card className="p-5 sm:p-6">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <span className="grid h-9 w-9 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] text-[var(--primary)]">
+                      <Store className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <h2 className="text-base font-semibold text-[var(--text)]">Locales y productos</h2>
+                      <p className="text-xs text-[var(--muted)]">Máximo 3 locales en una ruta.</p>
+                    </div>
+                  </div>
+                  <Badge tone="neutral">{carts.length}/3</Badge>
+                </div>
+
+                <div className="mt-4 space-y-2.5">
                   {carts.map((cart, index) => {
                     const hidden = index >= 3;
                     return (
-                      <article className={`rounded-2xl border p-4 ${hidden ? "border-dashed border-[var(--border)] opacity-60" : "border-[var(--border)] bg-[var(--color-surface)]"}`} key={cart.restaurantSlug}>
+                      <article
+                        className={`rounded-[var(--radius-control)] border p-3.5 ${hidden ? "border-dashed border-[var(--border)] opacity-60" : "border-[var(--border)] bg-[var(--color-surface)]"}`}
+                        key={cart.restaurantSlug}
+                      >
                         <div className="flex items-start justify-between gap-3">
-                          <div><p className="font-black text-[var(--color-heading)]">{cart.restaurantName}</p><p className="mt-1 text-xs font-semibold text-[var(--color-secondary-text)]">{cart.items.reduce((sum, item) => sum + item.quantity, 0)} productos · {formatMoney(cart.items.reduce((sum, item) => sum + item.price * item.quantity, 0))}</p></div>
-                          <button className="text-xs font-black text-[var(--color-danger-strong)]" onClick={() => removeCart(cart.restaurantSlug)} type="button">Quitar</button>
+                          <div>
+                            <p className="text-sm font-semibold text-[var(--text)]">{cart.restaurantName}</p>
+                            <p className="mt-0.5 text-xs tabular-nums text-[var(--muted)]">
+                              {cart.items.reduce((sum, item) => sum + item.quantity, 0)} productos ·{" "}
+                              {formatMoney(cart.items.reduce((sum, item) => sum + item.price * item.quantity, 0))}
+                            </p>
+                          </div>
+                          <button
+                            className="rounded-md px-2 py-1 text-xs font-medium text-[var(--color-danger-strong)] transition hover:bg-[var(--color-danger-soft)]"
+                            onClick={() => removeCart(cart.restaurantSlug)}
+                            type="button"
+                          >
+                            Quitar
+                          </button>
                         </div>
-                        {hidden ? <p className="mt-3 text-xs font-bold text-[var(--color-danger-strong)]">Quita un carrito para continuar: se permiten exactamente hasta tres locales.</p> : null}
+                        {hidden ? (
+                          <p className="mt-2 text-xs font-medium text-[var(--color-danger-strong)]">
+                            Quita un carrito para continuar: se permiten hasta tres locales.
+                          </p>
+                        ) : null}
                       </article>
                     );
                   })}
                 </div>
-                {carts.length === 1 ? <p className="mt-4 rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800">Para este flujo necesitas productos de dos o más locales.</p> : null}
-              </section>
+                {carts.length === 1 ? (
+                  <p className="mt-4 rounded-[var(--radius-control)] border border-[rgb(217_119_6_/_0.22)] bg-[var(--color-warning-soft)] p-3 text-xs font-medium text-[var(--color-warning-strong)]">
+                    Para este flujo necesitas productos de dos o más locales.
+                  </p>
+                ) : null}
+              </Card>
 
-              <section className="rounded-[1.75rem] border border-[var(--border)] bg-white p-5 shadow-sm">
-                <div className="flex items-center gap-3"><MapPin className="h-5 w-5 text-[var(--primary)]" /><div><h2 className="font-black text-[var(--color-heading)]">Destino y datos</h2><p className="text-xs font-semibold text-[var(--color-secondary-text)]">La ruta se valida con el punto exacto de entrega.</p></div></div>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  <label className="grid gap-1.5 text-sm font-bold text-[var(--color-heading)]">Nombre<input className="min-h-11 rounded-xl border border-[var(--border)] px-3" name="customerName" required /></label>
-                  <label className="grid gap-1.5 text-sm font-bold text-[var(--color-heading)]">Celular<input className="min-h-11 rounded-xl border border-[var(--border)] px-3" inputMode="tel" name="customerPhone" required /></label>
+              <Card className="p-5 sm:p-6">
+                <div className="flex items-center gap-3">
+                  <span className="grid h-9 w-9 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] text-[var(--primary)]">
+                    <MapPin className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h2 className="text-base font-semibold text-[var(--text)]">Destino y datos de entrega</h2>
+                    <p className="text-xs text-[var(--muted)]">La ruta se valida con el punto exacto de entrega.</p>
+                  </div>
                 </div>
-                <label className="mt-3 grid gap-1.5 text-sm font-bold text-[var(--color-heading)]">Dirección<input className="min-h-11 rounded-xl border border-[var(--border)] px-3" name="customerAddress" placeholder="Calle, zona y número" required /></label>
-                <label className="mt-3 grid gap-1.5 text-sm font-bold text-[var(--color-heading)]">Referencia <span className="font-semibold text-[var(--color-secondary-text)]">(opcional)</span><input className="min-h-11 rounded-xl border border-[var(--border)] px-3" name="deliveryAddressDetail" placeholder="Edificio, timbre o indicación" /></label>
-                <label className="mt-3 grid gap-1.5 text-sm font-bold text-[var(--color-heading)]">Correo <span className="font-semibold text-[var(--color-secondary-text)]">(opcional)</span><input className="min-h-11 rounded-xl border border-[var(--border)] px-3" inputMode="email" name="customerEmail" /></label>
-                <div className="mt-4"><GoogleLocationFields hideCoordinateInputs hideMapsUrlInput label="Marca el punto exacto de entrega" mapHeightClassName="h-64" onCoordinatesChange={setDeliveryLocation} showMapByDefault /></div>
-              </section>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <label className="grid gap-1.5 text-xs font-medium text-[var(--color-secondary-text)]">
+                    Nombre
+                    <Input name="customerName" required />
+                  </label>
+                  <label className="grid gap-1.5 text-xs font-medium text-[var(--color-secondary-text)]">
+                    Celular
+                    <Input inputMode="tel" name="customerPhone" required />
+                  </label>
+                </div>
+                <label className="mt-3 grid gap-1.5 text-xs font-medium text-[var(--color-secondary-text)]">
+                  Dirección
+                  <Input name="customerAddress" placeholder="Calle, zona y número" required />
+                </label>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <label className="grid gap-1.5 text-xs font-medium text-[var(--color-secondary-text)]">
+                    <span>
+                      Referencia <span className="text-[var(--muted)]">(opcional)</span>
+                    </span>
+                    <Input name="deliveryAddressDetail" placeholder="Edificio, timbre o indicación" />
+                  </label>
+                  <label className="grid gap-1.5 text-xs font-medium text-[var(--color-secondary-text)]">
+                    <span>
+                      Correo <span className="text-[var(--muted)]">(opcional)</span>
+                    </span>
+                    <Input inputMode="email" name="customerEmail" />
+                  </label>
+                </div>
+                <div className="mt-4">
+                  <GoogleLocationFields hideCoordinateInputs hideMapsUrlInput label="Marca el punto exacto de entrega" mapHeightClassName="h-64" onCoordinatesChange={setDeliveryLocation} showMapByDefault />
+                </div>
+              </Card>
             </div>
 
             <aside className="space-y-5">
-              <section className="rounded-[1.75rem] border border-[var(--border)] bg-white p-5 shadow-sm lg:sticky lg:top-5">
-                <div className="flex items-center gap-3"><Bike className="h-5 w-5 text-[var(--primary)]" /><div><h2 className="font-black text-[var(--color-heading)]">Ruta y cobro</h2><p className="text-xs font-semibold text-[var(--color-secondary-text)]">El precio de productos se confirma al enviar.</p></div></div>
-                {!deliveryLocation ? <p className="mt-4 rounded-2xl bg-[var(--accent-soft)] p-4 text-sm font-bold text-[var(--primary)]">Marca el destino para calcular una ruta segura y la oferta para la moto.</p> : null}
-                {plan && !plan.feasible ? <p className="mt-4 rounded-2xl bg-red-50 p-4 text-sm font-bold text-red-800"><AlertTriangle className="mr-2 inline h-4 w-4" />La ruta no es viable para un solo recojo. Algunos locales están muy lejos o la comida esperaría demasiado.</p> : null}
-                {plan?.feasible ? <>
-                  <ol className="mt-4 space-y-2">{plan.stops.map((stop, index) => <li className="flex gap-3 rounded-xl bg-[var(--color-surface)] p-3 text-sm" key={stop.id}><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[var(--primary)] text-xs font-black text-white">{index + 1}</span><span><b className="block text-[var(--color-heading)]">{stop.name}</b><span className="text-xs font-semibold text-[var(--color-secondary-text)]">Listo aprox. en {stop.estimatedReadyInMinutes} min · {formatDistance(stop.distanceToDestinationKm)} al destino</span></span></li>)}</ol>
-                  <div className="mt-4 rounded-2xl border border-[var(--border)] p-4"><label className="grid gap-1.5 text-sm font-black text-[var(--color-heading)]">Oferta para la moto (Bs)<input className="min-h-11 rounded-xl border border-[var(--border)] px-3" max={plan.riderPricing.customerMaximumFee} min={plan.riderPricing.customerMinimumFee} name="riderFee" onChange={(event) => setRiderFee(event.target.value)} step="0.5" type="number" value={riderFee} /></label><p className="mt-2 text-xs font-semibold text-[var(--color-secondary-text)]">Sugerido: {formatMoney(plan.riderPricing.suggestedRiderFee)} · permitido de {formatMoney(plan.riderPricing.customerMinimumFee)} a {formatMoney(plan.riderPricing.customerMaximumFee)}.</p></div>
-                </> : null}
-                <div className="mt-5 space-y-2 border-t border-[var(--border)] pt-4 text-sm font-semibold text-[var(--color-secondary-text)]"><div className="flex justify-between"><span>Productos</span><span>{formatMoney(subtotal)}</span></div><div className="flex justify-between"><span>Entrega única</span><span>{Number.isFinite(selectedFee) ? formatMoney(selectedFee) : "—"}</span></div><div className="flex justify-between pt-2 text-base font-black text-[var(--color-heading)]"><span>Total</span><span>{formatMoney(total)}</span></div></div>
-                <label className="mt-4 grid gap-2 text-sm font-black">Pago de productos<select name="paymentMethod" className="min-h-12 rounded-xl border px-3"><option value="cash">Efectivo al recibir</option><option value="qr">QR bancario por local</option></select></label>
-                <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs font-bold leading-5 text-amber-900">Con QR, cada local tiene su propio cobro de productos y confirmación automática. El delivery se paga por separado a la moto. El respaldo Yopido solo se usa si está autorizado y habilitado.</p>
+              <Card className="p-5 sm:p-6 lg:sticky lg:top-6">
+                <div className="flex items-center gap-3">
+                  <span className="grid h-9 w-9 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] text-[var(--primary)]">
+                    <Bike className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h2 className="text-base font-semibold text-[var(--text)]">Ruta y cobro</h2>
+                    <p className="text-xs text-[var(--muted)]">El precio de productos se confirma al enviar.</p>
+                  </div>
+                </div>
+
+                {!deliveryLocation ? (
+                  <p className="mt-4 rounded-[var(--radius-control)] border border-[var(--color-primary-100)] bg-[var(--primary-light)] p-3.5 text-xs font-medium leading-relaxed text-[var(--primary)]">
+                    Marca tu destino en el mapa para calcular la ruta segura y la oferta sugerida para la moto.
+                  </p>
+                ) : null}
+
+                {plan && !plan.feasible ? (
+                  <p className="mt-4 rounded-[var(--radius-control)] border border-[rgb(220_38_38_/_0.2)] bg-[var(--color-danger-soft)] p-3.5 text-xs font-medium leading-relaxed text-[var(--color-danger-strong)]">
+                    <AlertTriangle className="mr-1.5 inline h-4 w-4" />
+                    La ruta no es viable para un solo recojo. Algunos locales están muy lejos o la comida esperaría demasiado.
+                  </p>
+                ) : null}
+
+                {plan?.feasible ? (
+                  <>
+                    <ol className="mt-4 space-y-2">
+                      {plan.stops.map((stop, index) => (
+                        <li className="flex gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] p-3 text-sm" key={stop.id}>
+                          <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[var(--primary)] text-xs font-semibold tabular-nums text-white">{index + 1}</span>
+                          <span className="min-w-0">
+                            <b className="block truncate text-sm font-semibold text-[var(--text)]">{stop.name}</b>
+                            <span className="text-xs text-[var(--muted)]">
+                              Listo aprox. en {stop.estimatedReadyInMinutes} min · {formatDistance(stop.distanceToDestinationKm)} al destino
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                    <div className="mt-4 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] p-3.5">
+                      <label className="grid gap-1.5 text-xs font-semibold text-[var(--text)]">
+                        Oferta para la moto (Bs)
+                        <Input
+                          max={plan.riderPricing.customerMaximumFee}
+                          min={plan.riderPricing.customerMinimumFee}
+                          name="riderFee"
+                          onChange={(event) => setRiderFee(event.target.value)}
+                          step="0.5"
+                          type="number"
+                          value={riderFee}
+                        />
+                      </label>
+                      <p className="mt-2 text-xs text-[var(--muted)]">
+                        Sugerido: {formatMoney(plan.riderPricing.suggestedRiderFee)} · rango permitido {formatMoney(plan.riderPricing.customerMinimumFee)} a{" "}
+                        {formatMoney(plan.riderPricing.customerMaximumFee)}.
+                      </p>
+                    </div>
+                  </>
+                ) : null}
+
+                <div className="mt-5 space-y-2 border-t border-[var(--border)] pt-4 text-sm text-[var(--color-secondary-text)]">
+                  <div className="flex justify-between">
+                    <span>Productos</span>
+                    <span className="font-medium tabular-nums text-[var(--text)]">{formatMoney(subtotal)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Entrega única</span>
+                    <span className="font-medium tabular-nums text-[var(--text)]">{Number.isFinite(selectedFee) ? formatMoney(selectedFee) : "—"}</span>
+                  </div>
+                  <div className="flex justify-between border-t border-[var(--border)] pt-2.5 text-base font-semibold text-[var(--text)]">
+                    <span>Total</span>
+                    <span className="tabular-nums">{formatMoney(total)}</span>
+                  </div>
+                </div>
+
+                <label className="mt-4 grid gap-1.5 text-xs font-medium text-[var(--color-secondary-text)]">
+                  Pago de productos
+                  <Select name="paymentMethod">
+                    <option value="cash">Efectivo al recibir</option>
+                    <option value="qr">QR bancario por local</option>
+                  </Select>
+                </label>
+                <p className="mt-3 rounded-[var(--radius-control)] border border-[rgb(217_119_6_/_0.22)] bg-[var(--color-warning-soft)] p-3 text-xs leading-relaxed text-[var(--color-warning-strong)]">
+                  Con QR, cada local tiene su propio cobro de productos y confirmación automática. El delivery se paga por separado a la moto.
+                </p>
                 <SubmitButton disabled={!canSubmit} />
-              </section>
+              </Card>
             </aside>
           </form>
         )}

@@ -28,7 +28,11 @@ export function CallWaiterButton({ slug, code }: { slug: string; code: string })
       const requestKey = `${key}:request`, requestId = localStorage.getItem(requestKey) || crypto.randomUUID();
       localStorage.setItem(requestKey, requestId);
       const response = await fetch("/api/mobile/tables/call", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ restaurantSlug: slug, tableCode: code, requestId }) });
-      if (!response.ok) throw new Error(response.status === 429 ? "Espera unos minutos antes de volver a llamar." : "No pudimos avisar. Revisa que el local tenga caja abierta.");
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        if (body?.error === "table-call-pending") throw new Error("El equipo ya recibió una solicitud de esta mesa.");
+        throw new Error(response.status === 429 ? "Espera unos minutos antes de volver a llamar." : "No pudimos avisar. Revisa que el local tenga caja abierta.");
+      }
       const next: Call = await response.json(); setCall(next); localStorage.setItem(key, JSON.stringify(next)); localStorage.removeItem(requestKey);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "No se pudo enviar la llamada."); }
     finally { lock.current = false; setBusy(false); }

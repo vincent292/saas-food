@@ -69,6 +69,8 @@ type OrderRow = {
   customer_phone: string | null;
   status: string;
   payment_status: string;
+  payment_method: string;
+  bank_payment_required: boolean;
   order_origin: string | null;
   total: number;
   created_at: string;
@@ -186,6 +188,8 @@ function mapOrder(row: OrderRow): WhatsAppCrmOrderSummary {
     orderNumber: row.order_number,
     status: row.status,
     paymentStatus: row.payment_status,
+    paymentMethod: row.payment_method,
+    bankPaymentRequired: row.bank_payment_required,
     total: Number(row.total ?? 0),
     origin: row.order_origin ?? "",
     createdAt: row.created_at,
@@ -510,7 +514,7 @@ export const whatsappCrmService = {
       phones.length
         ? admin
             .from("orders")
-            .select("id,order_number,customer_phone,status,payment_status,order_origin,total,created_at")
+            .select("id,order_number,customer_phone,status,payment_status,payment_method,bank_payment_required,order_origin,total,created_at")
             .eq("restaurant_id", restaurantId)
             .in("customer_phone", phones)
             .order("created_at", { ascending: false })

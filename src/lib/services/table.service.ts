@@ -44,25 +44,4 @@ export const tableService = {
 
     return data.map(row => ({ ...mapTable(row), activeVisitId: visits?.find(visit => visit.table_id === row.id)?.id }));
   },
-
-  async getByCode(restaurantId: string, tableCode: string) {
-    if (!hasSupabaseEnv()) {
-      return null;
-    }
-
-    const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("tables")
-      .select("*")
-      .eq("restaurant_id", restaurantId)
-      .eq("code", tableCode)
-      .eq("is_active", true)
-      .maybeSingle();
-
-    if (error || !data) {
-      return null;
-    }
-
-    return mapTable(data);
-  },
 };

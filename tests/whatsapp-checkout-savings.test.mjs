@@ -41,7 +41,7 @@ function fixture({ rows = {}, fetcher, extra = '' } = {}) {
     return query;
   } };
   const exports = {};
-  const source = read('supabase/functions/whatsapp-webhook/index.ts') + `\nexport { channelContext, extractMetaFreeEntryWindows, findMetaFreeEntryWindow, hasConfirmedFreeEntryWindow, sendOrderBankQr, uploadBankQrToWhatsApp, sendRestaurantMenuIntro, beginProductConfiguration, receiveWhatsAppWebhook };\n` + extra;
+  const source = read('supabase/functions/whatsapp-webhook/index.ts') + `\nexport { channelContext, extractMetaFreeEntryWindows, findMetaFreeEntryWindow, hasConfirmedFreeEntryWindow, sendOrderBankQr, uploadBankQrToWhatsApp, sendRestaurantMenuIntro, beginProductConfiguration, receiveWhatsAppWebhook, normalizeCheckoutCustomerName, parseCompactCheckoutInput, parseScheduleInput };\n` + extra;
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, {
     exports, require: name => name.startsWith('https://') ? { createClient: () => db } : name.includes('whatsapp-credentials') ? {} : require(name),
     Deno: { env: { get: key => ({ SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'test', NEXT_PUBLIC_SITE_URL: 'https://yopido.shop', META_APP_SECRET: 'signed-test-secret' })[key] }, serve() {} },
@@ -211,4 +211,98 @@ test('browser roles cannot access campaign-window storage', async () => {
     await db.exec("reset role; set role service_role; insert into whatsapp_free_entry_windows(phone_number_id,customer_phone,expires_at,message_id) values('101','59170000000',now()+interval '1 hour','wamid.free');");
     assert.equal((await db.query('select count(*)::int count from whatsapp_free_entry_windows')).rows[0].count, 1);
   } finally { await db.close(); }
+});
+
+function checkoutFixture(draft, settings = {}) {
+  return fixture({ extra: `
+    let checkoutDraft = ${JSON.stringify({ restaurant_id: restaurantId, items: [{ product_id: 'p', quantity: 1 }], pending_item: null, order_type: 'pickup', customer_name: 'Ana', invoice_required: false, payment_method: 'cash', requested_fulfillment_at: null, checkout_step: 'name', ...draft })};
+    const checkoutEvents = [];
+    getOpenDraft = async () => checkoutDraft;
+    updateOpenDraft = async (_db, _id, patch) => (checkoutDraft = { ...checkoutDraft, ...patch });
+    getRestaurantSettings = async () => ({ pickup_enabled: true, delivery_enabled: true, invoice_enabled: true, ...${JSON.stringify(settings)} });
+    getSavedCheckoutProfile = async () => ({ customerName: 'Ana', addresses: [] });
+    selectDraftPayment = async (_db, _row, _conversation, method) => checkoutEvents.push({ type: 'payment', method });
+    sendWhatsAppTextMessage = async ({body}) => checkoutEvents.push({type: 'text', body});
+    sendWhatsAppInteractiveButtons = async ({body}) => checkoutEvents.push({type: 'buttons', body});
+    sendConfiguredLocationRequest = async () => checkoutEvents.push({ type: 'gps' });
+    sendCheckoutGuide = async () => checkoutEvents.push({ type: 'guide' });
+    sendFulfillmentPicker = async () => checkoutEvents.push({ type: 'fulfillment' });
+    export { beginDraftCheckout, continueAfterCustomerName, continueAfterFulfillmentTime, selectDraftOrderType, selectDraftInvoice, consumeDraftInput, checkoutEvents };
+    export const currentCheckoutDraft = () => checkoutDraft;
+  ` });
+}
+const checkoutRow = { from_phone: customer, message_id: 'incoming', message_type: 'text', message_text: 'Referencia: puerta azul', payload: {} };
+const checkoutConversation = { id: 'conversation' };
+test('checkout resumes without repeating delivery, name, invoice or payment questions', async () => {
+  for (const entry of ['beginDraftCheckout', 'continueAfterCustomerName', 'continueAfterFulfillmentTime']) {
+    const f = checkoutFixture({});
+    await f.bot[entry](f.db, checkoutRow, checkoutConversation, f.bot.currentCheckoutDraft());
+    assert.equal(f.bot.checkoutEvents.length, 1);
+    assert.equal(f.bot.checkoutEvents[0].type, 'payment');
+    assert.equal(f.bot.checkoutEvents[0].method, 'cash');
+  }
+});
+test('choosing pickup asks only for the missing name and defaults fulfillment to ASAP', async () => {
+  const f = checkoutFixture({ order_type: null, customer_name: null, checkout_step: 'order_type' });
+  await f.bot.selectDraftOrderType(f.db, checkoutRow, checkoutConversation, 'pickup');
+  assert.equal(f.bot.currentCheckoutDraft().checkout_step, 'name');
+  assert.equal(f.bot.checkoutEvents.length, 1);
+  assert.equal(f.bot.checkoutEvents[0].type, 'buttons');
+});
+test('invoice choice preserves a previously selected payment', async () => {
+  const f = checkoutFixture({ invoice_required: null, checkout_step: 'invoice', payment_method: 'qr' });
+  await f.bot.selectDraftInvoice(f.db, checkoutRow, checkoutConversation, false);
+  assert.equal(f.bot.checkoutEvents.length, 1);
+  assert.equal(f.bot.checkoutEvents[0].method, 'qr');
+});
+test('delivery accepts remaining checkout fields while waiting for GPS', async () => {
+  const f = checkoutFixture({ order_type: 'delivery', checkout_step: 'location', customer_address: 'Av. Central', customer_address_detail: null, delivery_latitude: null, delivery_longitude: null });
+  assert.equal(await f.bot.consumeDraftInput(f.db, checkoutRow, checkoutConversation, f.bot.currentCheckoutDraft()), true);
+  assert.equal(f.bot.currentCheckoutDraft().customer_address_detail, 'puerta azul');
+  assert.equal(f.bot.checkoutEvents.length, 1);
+  assert.equal(f.bot.checkoutEvents[0].type, 'gps');
+});
+
+
+test('natural checkout tolerates "A hora" without using it as the customer name', () => {
+  const f = fixture({ extra: 'export { parseCompactCheckoutInput };' });
+  const parsed = f.bot.parseCompactCheckoutInput('Recojo\nA hora .\nEsteve Arias .\nQR.');
+  assert.equal(parsed.orderType, 'pickup');
+  assert.equal(parsed.fulfillment, 'now');
+  assert.equal(parsed.customerName, 'Esteve Arias .');
+  assert.equal(parsed.paymentMethod, 'qr');
+});
+
+test('compact pickup records a PM time as a schedule and uses the actual name on the following line', () => {
+  const { bot } = fixture();
+  const result = bot.parseCompactCheckoutInput('Recojo \n10:30 pm\nÁlvaro \nQr bancario', { checkout_step: 'name' });
+  assert.equal(result.orderType, 'pickup');
+  assert.equal(result.paymentMethod, 'qr');
+  assert.equal(result.customerName, 'Álvaro');
+  assert.equal(result.fulfillment, 'schedule');
+  assert.match(result.scheduledLocalInput, /T22:30$/);
+});
+
+test('the name field rejects time-only responses, numbers and commands and accepts short names with accents', () => {
+  const { bot } = fixture();
+  for (const value of ['10:30 pm', '25:30', '12.30', '7', 'sin factura', 'confirmar pedido', 'para mañana']) {
+    assert.equal(bot.normalizeCheckoutCustomerName(value), null, value);
+    assert.equal(bot.parseCompactCheckoutInput(value, { checkout_step: 'name' }).customerName, null, value);
+  }
+  assert.equal(bot.normalizeCheckoutCustomerName('  María-José  '), 'María-José');
+  assert.equal(bot.normalizeCheckoutCustomerName('Me llamo Zoë'), 'Zoë');
+  assert.equal(bot.parseCompactCheckoutInput('Cliente: Alba\nHora: 12:05 a. m.\nRecojo').customerName, 'Alba');
+  assert.equal(bot.parseCompactCheckoutInput('Cliente: 10:30 pm\nRecojo').customerName, null);
+});
+
+test('schedule supports Spanish am/pm and preserves validation for invalid times and dates', () => {
+  const { bot } = fixture();
+  assert.match(bot.parseScheduleInput('mañana a las 12:05 a. m.'), /T00:05$/);
+  assert.match(bot.parseScheduleInput('12:05 PM'), /T12:05$/);
+  assert.equal(bot.parseScheduleInput('20/11/2026 10:30 pm'), '2026-11-20T22:30');
+  assert.equal(bot.parseScheduleInput('2026-11-20T19:15'), '2026-11-20T19:15');
+  assert.equal(bot.parseScheduleInput('13:00 pm'), null);
+  assert.equal(bot.parseScheduleInput('00:30 am'), null);
+  assert.equal(bot.parseScheduleInput('09:60'), null);
+  assert.equal(bot.parseScheduleInput('31/02/2026 10:30 pm'), null);
 });

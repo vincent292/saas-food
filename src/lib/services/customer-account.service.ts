@@ -1,3 +1,4 @@
+import { orderRecoveryHash } from "@/lib/payments/order-recovery";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type CustomerProfileRecord = {
@@ -342,18 +343,13 @@ export async function getCustomerAccount(
 
   const { data: profile } = await session.admin.from("customer_profiles").select("*").eq("id", session.user.id).maybeSingle();
   const profileRow = profile as CustomerProfileRow | null;
-  const orderFilters = [`customer_id.eq.${session.user.id}`];
-  if (profileRow?.phone_normalized) {
-    orderFilters.push(`customer_phone_normalized.eq.${profileRow.phone_normalized}`);
-  }
-
   const [{ data: addresses }, { data: orders }, favorites] = await Promise.all([
     session.admin.from("customer_addresses").select("*").eq("customer_id", session.user.id).order("is_default", { ascending: false }).order("updated_at", { ascending: false }),
     session.admin
       .from("orders")
       .select("id,restaurant_id,order_number,customer_phone,tracking_token,order_type,status,total,created_at")
       .eq("bank_checkout_hold", false)
-      .or(orderFilters.join(","))
+      .eq("customer_id", session.user.id)
       .order("created_at", { ascending: false })
       .limit(50),
     listCustomerFavorites(session.admin, session.user.id),
@@ -399,10 +395,14 @@ export async function getCustomerAccount(
 
 export async function claimCustomerOrders(
   request: Request,
-  input: { orders: Array<{ orderId: string; trackingToken: string }> },
+  input: { orders: Array<{ orderId: string; recoveryKey: string }> },
 ): Promise<ServiceResult<{ claimed: number; orderIds: string[] }>> {
   const session = await getMobileCustomerSession(request);
   if (!session.ok) return session;
+
+  const { data: profile, error: profileError } = await session.admin.from("customer_profiles")
+    .select("id").eq("id", session.user.id).eq("status", "active").maybeSingle();
+  if (profileError || !profile) return { ok: false, error: "customer-profile-required", status: 403 };
 
   const results = await Promise.all(
     input.orders.map((order) =>
@@ -413,7 +413,8 @@ export async function claimCustomerOrders(
           customer_email: session.user.email?.trim().toLowerCase() ?? null,
         })
         .eq("id", order.orderId)
-        .eq("tracking_token", order.trackingToken)
+        .eq("recovery_key_hash", orderRecoveryHash(order.recoveryKey))
+        .is("customer_id", null)
         .select("id"),
     ),
   );

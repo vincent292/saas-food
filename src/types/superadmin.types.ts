@@ -115,6 +115,7 @@ export type RestaurantOperationSummary = {
   id: string;
   name: string;
   slug: string;
+  isPublic: boolean;
   status: RestaurantStatus;
   ownerUserId?: string;
   ownerEmail: string;

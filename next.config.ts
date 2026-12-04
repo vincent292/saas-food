@@ -60,6 +60,9 @@ const r2RemotePatterns = [
 ].filter((pattern): pattern is { protocol: "https"; hostname: string } => Boolean(pattern));
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: process.env.QA_NEXT_DIST_DIR ? ["127.0.0.1"] : undefined,
+  devIndicators: process.env.QA_NEXT_DIST_DIR ? false : undefined,
+  distDir: process.env.QA_NEXT_DIST_DIR || ".next",
   outputFileTracingRoot: process.cwd(),
   poweredByHeader: false,
   async headers() {

@@ -1,7 +1,9 @@
+import Link from "next/link";
 import { AlertTriangle, BarChart3, Boxes, ClipboardList, Store, TrendingUp, Users, WalletCards } from "lucide-react";
 import type { ReactNode } from "react";
 import { OwnerLayout, getOwnerLayoutContext } from "@/components/layout/OwnerLayout";
 import { ProductPerformanceCard } from "@/components/owner/OwnerDashboard";
+import { buttonClasses } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 import { getOwnerDashboardData, type OwnerDashboardData, type OwnerExecutiveNotice } from "@/lib/services/owner-dashboard.service";
@@ -15,6 +17,10 @@ export default async function OwnerReportsPage() {
   return (
     <OwnerLayout active="/dueno/reportes" memberships={ownerMemberships} title="Ventas y pedidos">
       <div className="space-y-6">
+        <Card className="flex flex-wrap items-center justify-between gap-4">
+          <SectionTitle title="Cierre diario" description="Consulta cobros y pedidos por fecha y sucursal." />
+          <Link className={buttonClasses()} href="/dueno/reportes/diario">Ver cierre diario</Link>
+        </Card>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <ReportMetric icon={<WalletCards className="h-5 w-5" />} label="Cobrado 30d" value={formatMoney(data.totals.revenue30d)} />
           <ReportMetric icon={<ClipboardList className="h-5 w-5" />} label="Pedidos 30d" value={String(data.totals.orders30d)} />

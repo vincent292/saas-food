@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BankOrderPaymentCard } from "./BankOrderPaymentCard";
-import { markOrderRecovered } from "@/lib/client/order-recovery";
+import { markOrderRecovered, readRecoverableOrders } from "@/lib/client/order-recovery";
 import { bankCheckoutIsSubmitted, mergeBankPayment, type BankOrderPaymentState as Payment } from "@/lib/payments/bank-order-state";
 import { publicRestaurantPath } from "@/lib/utils/public-routes";
 
@@ -23,10 +23,15 @@ export function BankCheckoutPayment({ orderId, token, restaurantSlug, requestId,
   }, [restaurantSlug, orderId, token, router]);
   async function abandon() {
     if (cancelling.current || checking) return;
+    const recovery = readRecoverableOrders().find(row => row.requestId === requestId && row.restaurantSlug === restaurantSlug);
+    if (!recovery) {
+      setError("Para cancelar, abre la solicitud en el dispositivo y navegador donde la creaste o contacta al local.");
+      return;
+    }
     if (!window.confirm("¿Cancelar esta solicitud? Primero verificaremos y anularemos su QR. Si ya se pagó, no se cancelará ni se creará otro pedido.")) return;
     cancelling.current = true; setBusy(true); setError("");
     try {
-      const response = await fetch(`/api/payments/baneco/order?orderId=${encodeURIComponent(orderId)}&abandon=1`, { method: "DELETE", headers: { "x-order-tracking-token": token } });
+      const response = await fetch(`/api/payments/baneco/order?orderId=${encodeURIComponent(orderId)}&abandon=1`, { method: "DELETE", headers: { "x-order-tracking-token": token, "x-checkout-recovery-key": recovery.recoveryKey } });
       if (!response.ok || !(await response.json()).abandoned) throw new Error("not-cancelled");
       if (requestId) { try { markOrderRecovered(requestId, true); } catch { /* Cancellation is already durable server-side. */ } }
       window.location.assign(publicRestaurantPath(restaurantSlug));

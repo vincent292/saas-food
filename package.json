@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "security:check": "node ./scripts/security-checks.mjs",
     "test": "node --use-system-ca --env-file=.env --test tests/*.test.mjs",
-    "test:stress:multisite": "node scripts/stress-multisite.mjs"
+    "test:stress:multisite": "node scripts/stress-multisite.mjs",
+    "test:qa:web": "playwright test --config qa/playwright.config.ts",
+    "test:qa:web:update": "playwright test --config qa/playwright.config.ts --update-snapshots"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1104.0",
@@ -21,6 +23,7 @@
     "gsap": "^3.15.0",
     "lucide-react": "^1.21.0",
     "next": "16.2.9",
+    "pdf-lib": "1.17.1",
     "qrcode": "^1.5.4",
     "react": "19.2.4",
     "react-dom": "19.2.4",
@@ -30,7 +33,9 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@electric-sql/pglite": "^0.5.8",
+    "@playwright/test": "1.64.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/qrcode": "^1.5.6",
@@ -39,6 +44,7 @@
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^9",
     "eslint-config-next": "16.2.9",
+    "playwright-core": "1.64.1",
     "tailwindcss": "^4",
     "typescript": "^5"
   },

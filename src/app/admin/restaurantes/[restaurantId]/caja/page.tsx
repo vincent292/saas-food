@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { buttonClasses } from "@/components/ui/Button";
 import { notFound } from "next/navigation";
 import { CashWorkspaceClient, type CashPageStatus } from "@/components/cash/CashWorkspaceClient";
 import { hasRestaurantModule } from "@/lib/modules";
@@ -65,40 +67,47 @@ export default async function CashPage({
   perfLog("[caja-page] total-before-render", pageStartedAt, { tab: activeTab, restaurantId: restaurant.id, orders: orders.length });
 
   return (
-    <CashWorkspaceClient
-      key={[
-        restaurant.id,
-        summary.session?.id ?? "no-session",
-        status.tab ?? "venta",
-        status.error ?? "",
-        status.opened ?? "",
-        status.closed ?? "",
-        status.charged ?? "",
-        status.expense ?? "",
-        status.pos ?? "",
-        status.posOrderId ?? "",
-        status.posOrderNumber ?? "",
-        status.posTrackingToken ?? "",
-        status.posCustomerPhone ?? "",
-        status.rejected ?? "",
-        status.tableSettled ?? "",
-        status.qrVerified ?? "",
-      ].join(":")}
-      categories={categories}
-      cashAudit={cashAudit}
-      configuration={configuration}
-      loadedTab={activeTab}
-      movements={movements}
-      orders={orders}
-      pendingCancellationReviews={pendingCancellationReviews}
-      printConnectorLink={printConnectorLink}
-      products={products}
-      reports={reports}
-      restaurant={restaurant}
-      settings={settings}
-      status={status}
-      summary={summary}
-      tables={tables}
-    />
+    <>
+      {needsReports ? (
+        <Link className={buttonClasses("secondary", "mb-4")} href={`/admin/restaurantes/${restaurant.id}/caja/reportes`}>
+          Reporte diario e impresión
+        </Link>
+      ) : null}
+      <CashWorkspaceClient
+        key={[
+          restaurant.id,
+          summary.session?.id ?? "no-session",
+          status.tab ?? "venta",
+          status.error ?? "",
+          status.opened ?? "",
+          status.closed ?? "",
+          status.charged ?? "",
+          status.expense ?? "",
+          status.pos ?? "",
+          status.posOrderId ?? "",
+          status.posOrderNumber ?? "",
+          status.posTrackingToken ?? "",
+          status.posCustomerPhone ?? "",
+          status.rejected ?? "",
+          status.tableSettled ?? "",
+          status.qrVerified ?? "",
+        ].join(":")}
+        categories={categories}
+        cashAudit={cashAudit}
+        configuration={configuration}
+        loadedTab={activeTab}
+        movements={movements}
+        orders={orders}
+        pendingCancellationReviews={pendingCancellationReviews}
+        printConnectorLink={printConnectorLink}
+        products={products}
+        reports={reports}
+        restaurant={restaurant}
+        settings={settings}
+        status={status}
+        summary={summary}
+        tables={tables}
+      />
+    </>
   );
 }

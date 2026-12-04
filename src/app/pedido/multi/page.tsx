@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export const metadata: Metadata = {
-  title: "Pedido multi-comercio | yopido.shop",
+  title: "Pedido multi-comercio",
   description: "Une hasta tres locales cercanos en un solo pedido y una sola entrega.",
 };
 

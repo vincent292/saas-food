@@ -3,7 +3,7 @@ import { checked, PosError, type PosSession } from "./_shared";
 
 export const cartSchema = z.array(z.object({ productId: z.string().uuid(), variantId: z.string().uuid().optional(), optionIds: z.array(z.string().uuid()).max(50).default([]), quantity: z.number().int().min(1).max(99), notes: z.string().max(500).optional() })).min(1).max(100);
 
-export async function resolveCart(auth: PosSession, restaurantId: string, cart: z.infer<typeof cartSchema>) {
+export async function resolveCart(auth: Pick<PosSession, "client">, restaurantId: string, cart: z.infer<typeof cartSchema>) {
   const ids = [...new Set(cart.map((i) => i.productId))];
   const [p, v, g, o] = await Promise.all([
     auth.client.from("products").select("*").eq("restaurant_id", restaurantId).in("id", ids),

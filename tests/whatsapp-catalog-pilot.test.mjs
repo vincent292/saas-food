@@ -315,7 +315,7 @@ test("the database accepts only the three pilot models and pause, and only Super
         begin new.updated_at := now(); return new; end $$;
     `);
     await db.exec(readFileSync(new URL("0088_platform_whatsapp_settings.sql", directory), "utf8"));
-    await db.exec(readFileSync(new URL("20261201030116_whatsapp_catalog_pilot_model.sql", directory), "utf8"));
+    await db.exec(readFileSync(new URL("20261203005711_whatsapp_catalog_pilot_model.sql", directory), "utf8"));
     await db.exec("set role authenticated; set test.role = 'owner'");
     assert.deepEqual((await db.query("update platform_whatsapp_settings set catalog_pilot_model = 'gemini' returning id")).rows, []);
     await db.exec("set test.role = 'superadmin'");

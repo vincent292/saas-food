@@ -934,12 +934,14 @@ export function ProductOptionModal({
   product,
   config,
   demoTheme,
+  allowShare = true,
   onClose,
   onAdd,
 }: {
   product: Product;
   config?: ProductConfigMap[string];
   demoTheme?: BrasaTheme;
+  allowShare?: boolean;
   onClose: () => void;
   onAdd: (product: Product, variant: ProductVariant | null, selectedOptions: ProductOption[]) => void;
 }) {
@@ -1026,11 +1028,11 @@ export function ProductOptionModal({
             <button aria-label="Volver" className="pointer-events-auto grid h-12 w-12 shrink-0 touch-manipulation place-items-center rounded-full bg-white text-[var(--primary)] shadow-xl transition hover:scale-105 active:scale-95" data-product-modal-close="" onClick={requestClose} type="button">
               <ArrowRight className="h-5 w-5 rotate-180" />
             </button>
-            <div className="flex items-center gap-2">
+            {allowShare && <div className="flex items-center gap-2">
               <button aria-label="Compartir producto" className="pointer-events-auto grid h-12 w-12 shrink-0 touch-manipulation place-items-center rounded-full bg-white text-[var(--primary)] shadow-xl transition hover:scale-105 active:scale-95" data-product-modal-share="" onClick={shareProduct} type="button">
                 {shareState === "copied" ? <Check className="h-5 w-5" /> : <Share2 className="h-5 w-5" />}
               </button>
-            </div>
+            </div>}
           </div>
         </div>
 

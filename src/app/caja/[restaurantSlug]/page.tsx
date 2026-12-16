@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { BillingNotices } from "@/components/billing/BillingNotice";
 import { CashSummaryCard } from "@/components/cash/CashSummaryCard";
+import { LiveCheckoutCash } from "@/components/live-checkout/LiveCheckoutCash";
 import { POSProductGrid } from "@/components/cash/POSProductGrid";
 import { RestaurantRealtimeRefresh } from "@/components/realtime/RestaurantRealtimeRefresh";
 import { RestaurantThemeProvider } from "@/components/restaurant/RestaurantThemeProvider";
@@ -53,7 +54,9 @@ export default async function PublicCashPage({ params }: { params: Promise<{ res
           <CashSummaryCard amount={summary.digitalTotal} label="Cobros digitales" />
           <CashSummaryCard amount={summary.netTotal} label="Neto turno" />
         </div>
-        <div className="mt-6">
+        <div className="mt-6 space-y-4">
+          <LiveCheckoutCash restaurantId={restaurant.id} restaurantSlug={restaurant.slug}
+            currency={settings?.currency ?? "BOB"} cashOpen={!!summary.session} products={products} configuration={configuration} />
           <POSProductGrid businessType={restaurant.businessType} categories={categories} configuration={configuration} disabled={!summary.session} products={products} restaurantId={restaurant.id} restaurantSlug={restaurant.slug} settings={settings} />
         </div>
       </main>

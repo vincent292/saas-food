@@ -9,6 +9,8 @@ type RealtimeBroadcastOptions = {
   onChange: () => void;
   onSync?: () => void;
   topic: string;
+  privateChannel?: boolean;
+  onConnectionChange?: (connected: boolean) => void;
 };
 
 export function useRealtimeBroadcast({
@@ -17,16 +19,20 @@ export function useRealtimeBroadcast({
   onChange,
   onSync = onChange,
   topic,
+  privateChannel = false,
+  onConnectionChange,
 }: RealtimeBroadcastOptions) {
   const connectedRef = useRef(false);
   const onChangeRef = useRef(onChange);
   const onSyncRef = useRef(onSync);
+  const onConnectionChangeRef = useRef(onConnectionChange);
   const changeTimeoutRef = useRef<number | null>(null);
 
   useEffect(() => {
     onChangeRef.current = onChange;
     onSyncRef.current = onSync;
-  }, [onChange, onSync]);
+    onConnectionChangeRef.current = onConnectionChange;
+  }, [onChange, onSync, onConnectionChange]);
 
   useEffect(() => {
     if (!enabled || !topic) return;
@@ -49,10 +55,11 @@ export function useRealtimeBroadcast({
 
     const supabase = createClient();
     const channel = supabase
-      .channel(topic)
+      .channel(topic, { config: { private: privateChannel } })
       .on("broadcast", { event: "changed" }, scheduleChange)
       .subscribe((status) => {
         connectedRef.current = status === "SUBSCRIBED";
+        onConnectionChangeRef.current?.(connectedRef.current);
         if (status === "SUBSCRIBED") {
           syncIfVisible();
         }
@@ -65,6 +72,7 @@ export function useRealtimeBroadcast({
     }, fallbackIntervalMs);
 
     window.addEventListener("focus", syncIfVisible);
+    window.addEventListener("online", syncIfVisible);
     document.addEventListener("visibilitychange", syncIfVisible);
 
     return () => {
@@ -74,8 +82,9 @@ export function useRealtimeBroadcast({
       }
       window.clearInterval(fallbackInterval);
       window.removeEventListener("focus", syncIfVisible);
+      window.removeEventListener("online", syncIfVisible);
       document.removeEventListener("visibilitychange", syncIfVisible);
       void supabase.removeChannel(channel);
     };
-  }, [enabled, fallbackIntervalMs, topic]);
+  }, [enabled, fallbackIntervalMs, privateChannel, topic]);
 }

@@ -12,6 +12,7 @@ import { belongsToOpenTableAccount, tableOrderSource } from "@/lib/table-account
 import { TableServiceInbox } from "@/components/tables/TableServiceInbox";
 import { CashMovementRow } from "@/components/cash/CashMovementRow";
 import { CashSummaryCard } from "@/components/cash/CashSummaryCard";
+import { LiveCheckoutCash } from "@/components/live-checkout/LiveCheckoutCash";
 import { POSProductGrid } from "@/components/cash/POSProductGrid";
 import { DeliveryDispatchPanel } from "@/components/delivery/DeliveryDispatchPanel";
 import { PendingOrderReviewCard } from "@/components/orders/PendingOrderReviewCard";
@@ -636,6 +637,8 @@ export function CashWorkspaceClient({
             <h2 className="text-xl font-bold text-[var(--text)] sm:text-2xl">Venta POS</h2>
             <p className="mt-1 hidden text-sm text-[var(--muted)] sm:block">{catalogLabelTitle} real del negocio, con imagenes, variantes y opciones.</p>
           </div>
+          {activeTabIsLoaded && <LiveCheckoutCash restaurantId={restaurant.id} restaurantSlug={restaurant.slug}
+            currency={settings?.currency ?? "BOB"} cashOpen={!!summary.session} products={products} configuration={configuration} />}
           {!activeTabIsLoaded ? (
             <TabLoadingState />
           ) : (

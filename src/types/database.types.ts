@@ -10,6 +10,16 @@ type Row<T> = {
 export type Database = {
   public: {
     Tables: {
+      live_checkout_settings: Row<{
+        restaurant_id: string; enabled: boolean; entry_code: string;
+        radius_m: number; max_sessions: number; idle_minutes: number;
+        business_timezone: string; daily_cutoff: string;
+      }>;
+      live_checkout_sessions: Row<{
+        id: string; restaurant_id: string; browser_hash: string; broadcast_key: string;
+        code: string; customer_name: string; customer_email: string | null; status: "building" | "ready" | "reviewed" | "confirmed" | "awaiting_payment" | "completed" | "cancelled";
+        version: number; items: Json; total: number; last_activity_at: string; expires_at: string; order_id: string | null;
+      }>;
       table_visits: Row<{ id: string; restaurant_id: string; table_id: string; status: "open" | "closed" | "cancelled"; opened_by: string | null; opened_at: string; closed_by: string | null; closed_at: string | null; notes: string | null }>;
       waiter_table_scans: Row<{ restaurant_id: string; waiter_user_id: string; table_id: string; visit_id: string | null; scanned_at: string }>;
       waiter_table_assignments: Row<{ restaurant_id: string; table_id: string; waiter_user_id: string }>;
@@ -1483,6 +1493,19 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      live_checkout_staff: { Args: { p_restaurant_id: string; p_manage?: boolean }; Returns: boolean };
+      live_checkout_expiry: {
+        Args: { p_settings: Database["public"]["Tables"]["live_checkout_settings"]["Row"]; p_now: string };
+        Returns: string;
+      };
+      start_live_checkout: {
+        Args: { p_restaurant_id: string; p_browser_hash: string; p_items: Json; p_total: number; p_name: string; p_code: string };
+        Returns: Database["public"]["Tables"]["live_checkout_sessions"]["Row"];
+      };
+      reserve_live_checkout_payment: {
+        Args: { p_restaurant_id: string; p_session_id: string; p_version: number };
+        Returns: string;
+      };
       scan_staff_table: { Args: { p_restaurant: string; p_table: string }; Returns: string | null };
       can_collect_waiter_table: { Args: { p_restaurant: string; p_table: string }; Returns: boolean };
       request_table_service: { Args: { p_restaurant: string; p_table: string; p_request: string }; Returns: Json };

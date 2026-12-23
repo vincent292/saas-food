@@ -8,19 +8,23 @@ import {
   Check,
   Clock3,
   Flame,
+  Home,
   MapPin,
   Minus,
   Plus,
   QrCode,
+  ReceiptText,
   Search,
   ShoppingBag,
   Sparkles,
   Trash2,
+  UserRound,
   UsersRound,
   Wallet,
   X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { PublicCustomerAccountButton } from "@/components/customer/PublicCustomerAccountButton";
 import {
   BARS_BEBIDAS,
   BARS_BURGERS,
@@ -71,6 +75,7 @@ export function BarsMenuExperience({ displayFontClass }: { displayFontClass: str
   const [sizePreviewByBurger, setSizePreviewByBurger] = useState<Record<string, BurgerSizeKey>>({});
   const [burgerModal, setBurgerModal] = useState<ActiveBurgerModal | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [fulfillment, setFulfillment] = useState<"mesa" | "delivery" | "recojo">("mesa");
   const [paymentMethod, setPaymentMethod] = useState<"qr" | "efectivo">("qr");
   const [orderConfirmed, setOrderConfirmed] = useState(false);
@@ -270,7 +275,10 @@ export function BarsMenuExperience({ displayFontClass }: { displayFontClass: str
   const showPostres = activeTab === "all" || activeTab === "postres";
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-[#080808] text-white selection:bg-[#EE8005] selection:text-black">
+    <div
+      className="relative min-h-screen overflow-x-clip bg-[#080808] text-white selection:bg-[#EE8005] selection:text-black"
+      data-restaurant-theme="bars"
+    >
       {/* Blurred Atmospheric Charcoal Smokehouse Backdrop (user requested soft blurred background!) */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
         <Image
@@ -293,8 +301,8 @@ export function BarsMenuExperience({ displayFontClass }: { displayFontClass: str
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_78%_14%,rgba(238,128,5,0.22)_0%,transparent_44%),radial-gradient(circle_at_12%_86%,rgba(238,128,5,0.14)_0%,transparent_48%),linear-gradient(180deg,rgba(6,6,6,0.68)_0%,rgba(10,10,10,0.88)_42%,rgba(8,8,8,0.96)_100%)]" />
       </div>
 
-      {/* Sticky Top Brand Header */}
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#080808]/80 backdrop-blur-xl">
+      {/* Sticky Top Brand Header — seamless #080808 safe-area + discrete BARS utility menu */}
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#080808]/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <a className="flex shrink-0 items-center gap-2.5" href="#bars-top">
@@ -316,7 +324,7 @@ export function BarsMenuExperience({ displayFontClass }: { displayFontClass: str
             </Link>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          <div className="relative flex items-center gap-2 sm:gap-2.5">
             <span className="hidden items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300 md:inline-flex">
               <Clock3 className="h-3.5 w-3.5" />
               Abierto hoy
@@ -329,9 +337,29 @@ export function BarsMenuExperience({ displayFontClass }: { displayFontClass: str
               <UsersRound className="h-3.5 w-3.5 text-[#EE8005]" />
               Pedido grupal
             </button>
+
+            {/* Discrete dark-themed menu for Pedidos / Perfil / Inicio (replaces white bottom bar) */}
+            <button
+              aria-expanded={accountMenuOpen}
+              aria-label="Mi cuenta y accesos"
+              className={cn(
+                "grid h-10 w-10 place-items-center rounded-full border transition",
+                accountMenuOpen
+                  ? "border-[#EE8005] bg-[#EE8005]/20 text-[#EE8005]"
+                  : "border-white/15 bg-white/[0.07] text-white/85 hover:border-[#EE8005]/60 hover:text-white",
+              )}
+              onClick={() => setAccountMenuOpen((prev) => !prev)}
+              type="button"
+            >
+              {accountMenuOpen ? <X className="h-4 w-4" /> : <UserRound className="h-4 w-4" />}
+            </button>
+
             <button
               className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[#EE8005] px-4 text-xs font-black uppercase tracking-wide text-black shadow-[0_8px_24px_-6px_rgba(238,128,5,0.65)] transition hover:brightness-110 active:scale-[0.98]"
-              onClick={() => setCartOpen(true)}
+              onClick={() => {
+                setAccountMenuOpen(false);
+                setCartOpen(true);
+              }}
               type="button"
             >
               <ShoppingBag className="h-4 w-4 stroke-[2.5]" />
@@ -342,6 +370,53 @@ export function BarsMenuExperience({ displayFontClass }: { displayFontClass: str
                 </span>
               ) : null}
             </button>
+
+            {accountMenuOpen ? (
+              <div className="absolute right-0 top-[calc(100%+10px)] z-50 w-56 overflow-hidden rounded-2xl border border-white/15 bg-[#141416]/95 p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.85)] backdrop-blur-xl">
+                <PublicCustomerAccountButton
+                  buttonClassName="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-white transition hover:bg-white/10"
+                  buttonContent={
+                    <>
+                      <ReceiptText className="h-4 w-4 text-[#EE8005]" />
+                      Mis pedidos
+                    </>
+                  }
+                  initialPanel="orders"
+                  tone="onPrimary"
+                />
+                <PublicCustomerAccountButton
+                  buttonClassName="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-white transition hover:bg-white/10"
+                  buttonContent={
+                    <>
+                      <UserRound className="h-4 w-4 text-[#EE8005]" />
+                      Mi perfil
+                    </>
+                  }
+                  initialPanel="profile"
+                  tone="onPrimary"
+                />
+                <button
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-white transition hover:bg-white/10 sm:hidden"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    setCartOpen(true);
+                  }}
+                  type="button"
+                >
+                  <UsersRound className="h-4 w-4 text-[#EE8005]" />
+                  Pedido grupal
+                </button>
+                <div className="my-1 border-t border-white/10" />
+                <Link
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-white/75 transition hover:bg-white/10 hover:text-white"
+                  href="/"
+                  onClick={() => setAccountMenuOpen(false)}
+                >
+                  <Home className="h-4 w-4 text-[#C7F000]" />
+                  Volver a yopido.shop
+                </Link>
+              </div>
+            ) : null}
           </div>
         </div>
       </header>

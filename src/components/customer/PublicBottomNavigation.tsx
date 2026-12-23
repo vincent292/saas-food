@@ -7,7 +7,7 @@ import { PublicCustomerAccountButton } from "@/components/customer/PublicCustome
 import { cn } from "@/lib/utils/cn";
 
 const publicSearchOpenEvent = "yopido:open-public-search";
-const hiddenPrefixes = ["/admin", "/dueno", "/cocina", "/caja", "/delivery", "/api", "/r"];
+const hiddenPrefixes = ["/admin", "/dueno", "/cocina", "/caja", "/delivery", "/api", "/r", "/demo"];
 const hiddenPublicRoutePatterns = [/^\/[^/]+\/grupo(?:\/|$)/, /^\/[^/]+\/pago(?:\/|$)/, /^\/[^/]+\/mesa(?:\/|$)/];
 
 function shouldHide(pathname: string) {

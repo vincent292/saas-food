@@ -127,10 +127,21 @@ html {
 }
 
 @supports selector(body:has(.public-brand-theme)) {
-  html:has(.public-brand-theme),
-  body:has(.public-brand-theme) {
+  html:has(.public-brand-theme):not(:has([data-restaurant-theme])),
+  body:has(.public-brand-theme):not(:has([data-restaurant-theme])) {
     background: #12355b;
   }
+}
+
+html:has([data-restaurant-theme="bars"]),
+body:has([data-restaurant-theme="bars"]) {
+  background: #080808;
+}
+body:has([data-restaurant-theme="bars"]) > .public-legal-footer {
+  --legal-footer-bg: #080808;
+  --legal-footer-ink: #ffffff;
+  --legal-footer-muted: rgba(255, 255, 255, 0.58);
+  --legal-footer-border: rgba(255, 255, 255, 0.1);
 }
 
 /* The site-wide footer follows the public surface immediately above it. */

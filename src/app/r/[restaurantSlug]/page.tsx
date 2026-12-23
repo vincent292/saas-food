@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { PublicRestaurantOrderClient } from "@/components/public-menu/PublicRestaurantOrderClient";
@@ -56,6 +56,40 @@ const getPublicRestaurantPageData = cache(async (restaurantSlug: string): Promis
   const data = { restaurant, settings, businessHours, categories, products, stockAvailability, configuration, announcements, deliveryZones, dynamicQrAvailable };
   return data;
 });
+
+export async function generateViewport({
+  params,
+}: {
+  params: Promise<{ restaurantSlug: string }>;
+}): Promise<Viewport> {
+  const { restaurantSlug } = await params;
+  const pageData = await getPublicRestaurantPageData(restaurantSlug);
+
+  if (!pageData) {
+    return { themeColor: "#12355B", colorScheme: "light dark", viewportFit: "cover" };
+  }
+
+  if (pageData.restaurant.slug === brasaDemoSlug) {
+    const brasaTheme = await readBrasaTheme(pageData.restaurant.slug);
+    return {
+      themeColor: brasaTheme === "horno" ? "#21100c" : "#faf5ee",
+      colorScheme: brasaTheme === "horno" ? "dark" : "light",
+      viewportFit: "cover",
+    };
+  }
+
+  const brandColor =
+    pageData.restaurant.theme?.navBackground ||
+    pageData.restaurant.theme?.background ||
+    pageData.restaurant.primaryColor ||
+    "#12355B";
+
+  return {
+    themeColor: brandColor,
+    colorScheme: "light dark",
+    viewportFit: "cover",
+  };
+}
 
 export async function generateMetadata({
   params,

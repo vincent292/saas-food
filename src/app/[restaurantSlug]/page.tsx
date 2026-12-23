@@ -1,1 +1,1 @@
-export { default, generateMetadata } from "@/app/r/[restaurantSlug]/page";
+export { default, generateMetadata, generateViewport } from "@/app/r/[restaurantSlug]/page";

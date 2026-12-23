@@ -14,6 +14,31 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "hourly",
       priority: 1,
     },
+    {
+      url: absoluteUrl("/privacidad"),
+      changeFrequency: "monthly",
+      priority: 0.4,
+    },
+    {
+      url: absoluteUrl("/terminos"),
+      changeFrequency: "monthly",
+      priority: 0.4,
+    },
+    {
+      url: absoluteUrl("/eliminar-cuenta"),
+      changeFrequency: "monthly",
+      priority: 0.4,
+    },
+    {
+      url: absoluteUrl("/soporte"),
+      changeFrequency: "monthly",
+      priority: 0.4,
+    },
+    {
+      url: absoluteUrl("/informacion-legal"),
+      changeFrequency: "monthly",
+      priority: 0.3,
+    },
     ...restaurants.map((restaurant) => ({
       url: absoluteUrl(publicRestaurantPath(restaurant.slug)),
       changeFrequency: "daily" as const,

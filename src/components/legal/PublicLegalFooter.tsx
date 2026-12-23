@@ -26,6 +26,8 @@ export function PublicLegalFooter() {
           <Link href="/informacion-legal">Información legal</Link>
           <Link href="/privacidad">Privacidad</Link>
           <Link aria-label="Términos y condiciones" href="/terminos">Términos</Link>
+          <Link href="/eliminar-cuenta">Eliminar cuenta</Link>
+          <Link href="/soporte">Soporte</Link>
         </nav>
         <small>© {new Date().getFullYear()} Yopido</small>
       </div>

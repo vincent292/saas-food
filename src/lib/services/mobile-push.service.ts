@@ -201,6 +201,21 @@ async function sendExpoMessages(
   }
 }
 
+export async function unregisterRestaurantPosPushToken(
+  input: { expoPushToken?: string; restaurantId?: string; userId: string },
+  supabase = createAdminClient(),
+) {
+  if (!supabase) return { ok: false };
+  let query = supabase
+    .from("restaurant_pos_push_tokens")
+    .update({ is_enabled: false, updated_at: new Date().toISOString() })
+    .eq("user_id", input.userId);
+  if (input.restaurantId) query = query.eq("restaurant_id", input.restaurantId);
+  if (input.expoPushToken?.trim()) query = query.eq("expo_push_token", input.expoPushToken.trim());
+  const { error } = await query;
+  return { ok: !error };
+}
+
 export async function registerRestaurantPosPushToken(
   input: PushRegistration & { restaurantId: string; userId: string },
   supabase = createAdminClient(),

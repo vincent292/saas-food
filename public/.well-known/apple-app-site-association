@@ -1,0 +1,17 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "REPLACE_WITH_APPLE_TEAM_ID.com.yopido.pos"
+        ],
+        "components": [
+          {
+            "/": "/auth/callback*",
+            "comment": "Yopido POS OAuth callback"
+          }
+        ]
+      }
+    ]
+  }
+}

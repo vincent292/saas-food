@@ -27,6 +27,7 @@ function htmlPage() {
   <p>Para solicitar la eliminacion de datos asociados a yopido.shop, escribe a <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a> indicando el correo de tu cuenta, restaurante o sucursal relacionada.</p>
   <p>No envies contrasenas, tokens, documentos de identidad ni datos de tarjetas. Usaremos la informacion de tu solicitud solo para verificar que eres titular de los datos y atenderla.</p>
   <p>Desconectar WhatsApp detiene el bot y elimina la autorizacion guardada en Yopido; no borra el historial de pedidos o conversaciones. Puedes solicitar su eliminacion por el mismo correo. Te informaremos si algun dato debe conservarse por una obligacion legal.</p>
+  <p>Si usas la aplicacion movil Yopido POS, consulta tambien las <a href="/eliminar-cuenta">instrucciones completas de eliminacion de cuenta y datos</a>.</p>
 </body>
 </html>`;
 }

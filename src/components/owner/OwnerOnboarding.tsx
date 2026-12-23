@@ -22,68 +22,65 @@ export function OwnerOnboarding({
 
   return (
     <main className="min-h-screen bg-[var(--color-surface)] px-4 py-6 text-[var(--color-heading)] sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-5xl space-y-6">
-        <Card className="overflow-hidden p-0">
-          <div className="grid gap-0 lg:grid-cols-[1fr_0.82fr]">
-            <div className="p-6 sm:p-8">
-              <span className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[var(--primary-light)] px-4 text-sm font-black text-[var(--primary)]">
-                {isSuspended ? <AlertTriangle className="h-4 w-4" /> : isExpansion ? <Store className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
-                {isSuspended ? "Cuenta suspendida" : isExpansion ? "Sucursal habilitada" : "Bienvenido a yopido.shop"}
-              </span>
-              <h1 className="mt-5 text-3xl font-black tracking-normal text-[var(--color-heading)] sm:text-4xl">
-                {isSuspended ? "Tu cuenta esta suspendida" : isExpansion ? "Expande tu negocio" : "Crea tu primer negocio"}
-              </h1>
-              <p className="mt-3 max-w-2xl text-sm font-semibold leading-6 text-[var(--color-secondary-text)]">
+      <div className="mx-auto max-w-6xl space-y-6">
+        {/* Compact modern owner bar */}
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 shadow-[var(--shadow-card)] sm:px-6">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex min-h-9 items-center gap-2 rounded-full bg-[var(--primary-light)] px-3.5 text-xs font-black uppercase tracking-[0.08em] text-[var(--primary)]">
+              {isSuspended ? <AlertTriangle className="h-4 w-4" /> : isExpansion ? <Store className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+              {isSuspended ? "Cuenta suspendida" : isExpansion ? "Sucursal habilitada" : "Bienvenido a yopido.shop"}
+            </span>
+            <div>
+              <p className="text-sm font-black text-[var(--color-heading)]">
                 {isSuspended
-                  ? `Hola ${displayName}. El superadmin suspendio temporalmente la cuenta del negocio y sus sucursales.`
+                  ? `Hola ${displayName}`
                   : isExpansion
-                    ? `Hola ${displayName}. Tienes una sucursal habilitada para activar cuando tengas datos y responsable listos.`
-                    : `Hola ${displayName}. Tu cuenta de dueno ya esta lista. Completa los datos publicos del primer restaurante y despues podras pedir o crear sucursales desde tu panel.`}
+                    ? `Hola ${displayName} · Expande tu negocio`
+                    : `Hola ${displayName} · Crea tu primer negocio`}
               </p>
-              {activation ? (
-                <div className="mt-5 grid gap-2 sm:grid-cols-3">
-                  <MiniMetric label="Activas" value={String(activation.used)} />
-                  <MiniMetric label="Disponibles" value={String(activation.remaining)} />
-                  <MiniMetric label="Archivadas" value={String(activation.archived)} />
-                </div>
-              ) : null}
-            </div>
-            <div className="border-t border-[var(--border)] bg-[var(--primary)] p-6 text-white lg:border-l lg:border-t-0">
-              <p className="text-xs font-black uppercase tracking-[0.14em] text-[var(--accent)]">Tu cuenta</p>
-              <p className="mt-2 break-words text-xl font-black">{email}</p>
-              <p className="mt-4 text-sm font-semibold leading-6 text-white/78">
-                {isSuspended
-                  ? "Mientras este suspendida, el panel operativo y las sucursales quedan bloqueados."
-                  : isExpansion
-                    ? "La activacion no es obligatoria ahora. Puedes cerrar sesion y volver cuando quieras crearla."
-                    : "El restaurante se publica cuando termines el formulario. La operacion diaria vivira dentro del panel de esa sucursal."}
-              </p>
-              <form action={signOutAction} className="mt-6">
-                <button className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white/12 px-4 text-sm font-bold text-white ring-1 ring-white/16 hover:bg-white/18" type="submit">
-                  <LogOut className="h-4 w-4" />
-                  Salir
-                </button>
-              </form>
+              <p className="text-xs font-semibold text-[var(--muted)]">{email}</p>
             </div>
           </div>
-        </Card>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {activation ? (
+              <div className="flex items-center gap-2">
+                <MiniMetric label="Activas" value={String(activation.used)} />
+                <MiniMetric label="Disponibles" value={String(activation.remaining)} />
+                <MiniMetric label="Archivadas" value={String(activation.archived)} />
+              </div>
+            ) : null}
+            <form action={signOutAction}>
+              <button
+                className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-white px-4 text-xs font-bold text-[var(--color-heading)] transition hover:bg-[var(--color-hover)]"
+                type="submit"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Salir
+              </button>
+            </form>
+          </div>
+        </header>
 
         {isSuspended ? (
-          <Card className="border-[var(--color-warning-soft)] bg-[var(--color-warning-soft)] text-sm font-semibold leading-6 text-[var(--color-warning-strong)]">
-            Contacta al superadmin para reactivar la cuenta. Cuando vuelva a estar activa, tus sucursales apareceran otra vez en el panel.
+          <Card className="border-[var(--color-warning-soft)] bg-[var(--color-warning-soft)] p-6 text-sm font-semibold leading-6 text-[var(--color-warning-strong)]">
+            <p className="text-lg font-black">Tu cuenta está suspendida temporalmente</p>
+            <p className="mt-2">
+              Mientras esté suspendida, el panel operativo y las sucursales quedan bloqueados. Contacta al superadmin para reactivar la cuenta; cuando vuelva a estar activa, tus sucursales aparecerán otra vez en el panel.
+            </p>
           </Card>
         ) : isExpansion ? (
-          <details className="group rounded-[var(--radius-card)] border border-dashed border-[var(--primary-light)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)] sm:p-5">
+          <details className="group rounded-[28px] border border-dashed border-[var(--primary-200)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)] sm:p-6" open>
             <summary className={buttonClasses("primary", "w-full cursor-pointer list-none sm:w-fit [&::-webkit-details-marker]:hidden")}>
               <Plus className="h-4 w-4" />
-              Activar sucursal
+              Activar nueva sucursal
             </summary>
             <div className="mt-5">
               <OwnerRestaurantCreateFormClient
-                description="Completa los datos de esta sucursal cuando estes listo. El sistema generara la contrasena temporal del responsable al finalizar."
-                submitLabel="Activar sucursal"
-                successTitle="Sucursal activada"
-                title="Datos de la sucursal"
+                description="Completa los datos de esta sucursal en 3 pasos. Al finalizar generaremos la contraseña temporal del responsable."
+                submitLabel="Activar sucursal y abrir puertas"
+                successTitle="¡Sucursal activada en yopido.shop!"
+                title="Datos de la nueva sucursal"
               />
             </div>
           </details>
@@ -97,9 +94,9 @@ export function OwnerOnboarding({
 
 function MiniMetric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-2xl border border-[var(--border)] bg-[var(--color-surface)] p-3">
-      <p className="text-xs font-black uppercase text-[var(--color-secondary-text)]">{label}</p>
-      <p className="mt-1 text-2xl font-black text-[var(--color-heading)]">{value}</p>
+    <div className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--color-surface)] px-3 py-1.5">
+      <span className="text-[11px] font-bold uppercase text-[var(--color-secondary-text)]">{label}</span>
+      <span className="text-sm font-black text-[var(--color-heading)]">{value}</span>
     </div>
   );
 }

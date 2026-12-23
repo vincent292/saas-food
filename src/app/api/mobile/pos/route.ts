@@ -9,6 +9,7 @@ import {
   registerRestaurantPosPushToken,
   sendOrderStatusPush,
   sendRestaurantNewOrderPush,
+  unregisterRestaurantPosPushToken,
 } from "@/lib/services/mobile-push.service";
 import { sendOrderWhatsAppNotification } from "@/lib/services/order-whatsapp-notification.service";
 import { claimRiderDeliveryOrder, offerNextRiderForOrder } from "@/lib/services/rider-dispatch.service";
@@ -41,6 +42,10 @@ const schema = z.discriminatedUnion("action", [
     deviceId: z.string().trim().max(160).optional(),
     expoPushToken: z.string().trim().min(20).max(400),
     platform: z.string().trim().max(40).optional(),
+  }),
+  base.extend({
+    action: z.literal("unregister-pos-push"),
+    expoPushToken: z.string().trim().min(20).max(400).optional(),
   }),
   base.extend({ action: z.literal("open-cash"), amount: z.number().min(0).max(100000000), notes: z.string().max(500).optional() }),
   base.extend({ action: z.literal("close-cash"), sessionId: z.string().uuid(), amount: z.number().min(0).max(100000000), notes: z.string().max(500).optional() }),
@@ -325,7 +330,7 @@ export async function POST(request: Request) {
     const parsed = schema.safeParse(raw);
     if (!parsed.success) throw new PosError("Revisa los datos de la operacion.");
     const input = parsed.data;
-    const waiterActions = ["scan-table", "settle-table", "table-order", "receipt", "open-waiter-shift", "close-waiter-shift", "register-pos-push"];
+    const waiterActions = ["scan-table", "settle-table", "table-order", "receipt", "open-waiter-shift", "close-waiter-shift", "register-pos-push", "unregister-pos-push"];
     const restaurant = restaurantAccess(auth, input.restaurantId, !waiterActions.includes(input.action));
     const client = auth.client;
     const id = restaurant.id;
@@ -434,6 +439,13 @@ export async function POST(request: Request) {
         userId: auth.profile.id,
       }, auth.admin);
       if (!registration.ok) throw new PosError("No se pudo registrar este dispositivo para notificaciones.", 400);
+      result = { ok: true };
+    } else if (input.action === "unregister-pos-push") {
+      await unregisterRestaurantPosPushToken({
+        expoPushToken: input.expoPushToken,
+        restaurantId: id,
+        userId: auth.profile.id,
+      }, auth.admin);
       result = { ok: true };
     } else if (input.action === "eta") {
       const order = checked(await client

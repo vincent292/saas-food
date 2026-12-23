@@ -305,10 +305,7 @@ const restaurantIdSchema = z.object({
   restaurantId: z.string().uuid(),
 });
 
-const permanentDeleteRestaurantSchema = z.object({
-  restaurantId: z.string().uuid(),
-  confirmationSlug: z.string().min(1),
-});
+
 
 const updatePlanSchema = z.object({
   planId: z.string().uuid(),
@@ -1088,69 +1085,6 @@ async function upsertOwnerBranchEntitlementOrFallback({
   );
 
   return error ? (error.code ?? "owner-entitlement") : null;
-}
-
-async function collectRestaurantUserIdsForDeletion(admin: SupabaseAdminClient, restaurantId: string) {
-  const userIds = new Set<string>();
-  const [{ data: restaurant }, { data: memberships }] = await Promise.all([
-    admin.from("restaurants").select("owner_user_id,owner_email").eq("id", restaurantId).maybeSingle(),
-    admin.from("restaurant_memberships").select("user_id").eq("restaurant_id", restaurantId),
-  ]);
-
-  if (restaurant?.owner_user_id) {
-    userIds.add(restaurant.owner_user_id);
-  }
-
-  for (const membership of memberships ?? []) {
-    userIds.add(membership.user_id);
-  }
-
-  if (restaurant?.owner_email) {
-    const ownerIdsByEmail = await findAuthUserIdsByEmail(admin, restaurant.owner_email);
-    for (const userId of ownerIdsByEmail) {
-      userIds.add(userId);
-    }
-  }
-
-  return Array.from(userIds);
-}
-
-async function deleteAuthUsersIfUnused(admin: SupabaseAdminClient, userIds: string[], currentUserId: string) {
-  let deletedCount = 0;
-  let skippedCount = 0;
-
-  for (const userId of Array.from(new Set(userIds))) {
-    if (!userId || userId === currentUserId) {
-      skippedCount += 1;
-      continue;
-    }
-
-    const { data: profile } = await admin.from("profiles").select("global_role").eq("id", userId).maybeSingle();
-    if (profile?.global_role === "superadmin") {
-      skippedCount += 1;
-      continue;
-    }
-
-    const [{ data: memberships }, { data: ownedRestaurants }] = await Promise.all([
-      admin.from("restaurant_memberships").select("restaurant_id").eq("user_id", userId).limit(1),
-      admin.from("restaurants").select("id").eq("owner_user_id", userId).limit(1),
-    ]);
-
-    if ((memberships?.length ?? 0) > 0 || (ownedRestaurants?.length ?? 0) > 0) {
-      skippedCount += 1;
-      continue;
-    }
-
-    const { error: deleteUserError } = await admin.auth.admin.deleteUser(userId);
-    if (deleteUserError && !deleteUserError.message.toLowerCase().includes("not found")) {
-      throw new Error(`auth-delete-failed:${deleteUserError.message}`);
-    }
-
-    await admin.from("profiles").delete().eq("id", userId);
-    deletedCount += 1;
-  }
-
-  return { deletedCount, skippedCount };
 }
 
 function secureRandomIndex(length: number) {
@@ -2707,65 +2641,6 @@ export async function restoreRestaurantAction(formData: FormData) {
   revalidatePath("/admin/restaurantes");
   revalidatePath("/admin/restauracion");
   redirect(`${returnTo}?restored=1`);
-}
-
-export async function permanentlyDeleteRestaurantAction(formData: FormData) {
-  const returnTo = adminReturnTo(formData, "/admin/restauracion");
-  const parsed = permanentDeleteRestaurantSchema.safeParse({
-    restaurantId: formData.get("restaurantId"),
-    confirmationSlug: formData.get("confirmationSlug"),
-  });
-
-  if (!parsed.success) {
-    redirect(`${returnTo}?error=invalid-delete`);
-  }
-
-  const { supabase, user } = await requireSuperadmin();
-  const admin = createAdminClient();
-
-  if (!admin) {
-    redirect(`${returnTo}?error=service-role-required`);
-  }
-
-  const { data: restaurant, error: restaurantError } = await supabase
-    .from("restaurants")
-    .select("id,slug,deleted_at")
-    .eq("id", parsed.data.restaurantId)
-    .maybeSingle();
-
-  if (restaurantError || !restaurant) {
-    redirect(`${returnTo}?error=restaurant-not-found`);
-  }
-
-  if (!restaurant.deleted_at) {
-    redirect(`${returnTo}?error=archive-required`);
-  }
-
-  const authUserIdsForCleanup = await collectRestaurantUserIdsForDeletion(admin, restaurant.id);
-
-  await deleteRestaurantAssets(restaurant.id, restaurant.slug);
-
-  const { error } = await supabase.rpc("permanently_delete_restaurant", {
-    p_restaurant_id: parsed.data.restaurantId,
-    p_confirmation_slug: parsed.data.confirmationSlug,
-  });
-
-  if (error) {
-    redirect(`${returnTo}?error=${error.code}`);
-  }
-
-  let authUsersDeleted = 0;
-  try {
-    const cleanup = await deleteAuthUsersIfUnused(admin, authUserIdsForCleanup, user.id);
-    authUsersDeleted = cleanup.deletedCount;
-  } catch {
-    redirect(`${returnTo}?deleted=1&auth_cleanup=failed`);
-  }
-
-  revalidatePath("/admin");
-  revalidatePath("/admin/restaurantes");
-  revalidatePath("/admin/restauracion");
-  redirect(`${returnTo}?deleted=1&authUsersDeleted=${authUsersDeleted}`);
 }
 
 export async function createSupportTicketAction(formData: FormData) {

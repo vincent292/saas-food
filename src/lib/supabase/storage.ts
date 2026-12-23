@@ -9,7 +9,6 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import sharp from "sharp";
-import { createClient } from "./server";
 import { createAdminClient } from "./admin";
 
 const supabaseBucketName = "restaurant-assets";
@@ -279,76 +278,67 @@ function attachmentDisposition(fileName: string) {
 }
 
 async function listStoragePaths(folder: string): Promise<string[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase.storage.from(supabaseBucketName).list(folder, {
-    limit: 1000,
-    sortBy: { column: "name", order: "asc" },
-  });
-
-  if (error || !data?.length) {
-    return [];
-  }
-
+  const admin = createAdminClient();
+  if (!admin) throw new Error("storage-admin-required");
   const paths: string[] = [];
-
-  for (const entry of data as Array<{ name: string; id?: string | null; metadata?: unknown }>) {
-    const path = `${folder}/${entry.name}`;
-    if (entry.id || entry.metadata) {
-      paths.push(path);
-    } else {
-      paths.push(...(await listStoragePaths(path)));
+  for (let offset = 0;; offset += 100) {
+    const { data, error } = await admin.storage.from(supabaseBucketName).list(folder, {
+      limit: 100, offset, sortBy: { column: "name", order: "asc" },
+    });
+    if (error) throw error;
+    for (const entry of data ?? []) {
+      const path = `${folder}/${entry.name}`;
+      if (entry.id || entry.metadata) paths.push(path);
+      else paths.push(...await listStoragePaths(path));
     }
+    if (!data || data.length < 100) return paths;
   }
-
-  return paths;
 }
 
-export async function deleteRestaurantAssets(restaurantId: string, slug: string) {
+async function deleteAssetFolder(folder: string, protectedPaths: ReadonlySet<string> = new Set()) {
+  const admin = createAdminClient();
+  if (!admin) throw new Error("storage-admin-required");
   const r2 = getR2Client();
   if (r2) {
-    const prefixes = Array.from(new Set([`restaurants/${restaurantId}`, `restaurants/${slug}`]));
-    await Promise.all([
-      ...prefixes.map((prefix) => deleteR2Prefix(r2.client, r2.config.publicBucket, prefix)),
-      ...prefixes.map((prefix) => deleteR2Prefix(r2.client, r2.config.privateBucket, prefix)),
-    ]);
-    return;
-  }
-
-  const supabase = await createClient();
-  const prefixes = Array.from(new Set([`restaurants/${restaurantId}`, `restaurants/${slug}`]));
-  const paths = (await Promise.all(prefixes.map((prefix) => listStoragePaths(prefix)))).flat();
-
-  for (let index = 0; index < paths.length; index += 100) {
-    const chunk = paths.slice(index, index + 100);
-    if (chunk.length) {
-      await supabase.storage.from(supabaseBucketName).remove(chunk);
+    for (const bucket of new Set([r2.config.publicBucket, r2.config.privateBucket])) {
+      await deleteR2Prefix(r2.client, bucket, `${folder}/`, protectedPaths);
     }
+  }
+  const paths = (await listStoragePaths(folder)).filter(path => !protectedPaths.has(path));
+  for (let index = 0; index < paths.length; index += 100) {
+    const { error } = await admin.storage.from(supabaseBucketName).remove(paths.slice(index, index + 100));
+    if (error) throw error;
+  }
+  if ((await listStoragePaths(folder)).some(path => !protectedPaths.has(path))) throw new Error("storage-cleanup-incomplete");
+}
+
+export async function deleteRestaurantAssets(restaurantId: string, slug: string, protectedPaths: ReadonlySet<string> = new Set()) {
+  for (const folder of new Set([`restaurants/${restaurantId}`, `restaurants/${slug}`])) {
+    await deleteAssetFolder(folder, protectedPaths);
   }
 }
 
-async function deleteR2Prefix(client: S3Client, bucket: string, prefix: string) {
+export async function deleteOwnerBillingAssets(ownerId: string) {
+  await deleteAssetFolder(`platform/owner-billing/${ownerId}`);
+}
+
+async function listR2Keys(client: S3Client, bucket: string, prefix: string) {
+  const keys: string[] = [];
   let continuationToken: string | undefined;
-
   do {
-    const listed = await client.send(
-      new ListObjectsV2Command({
-        Bucket: bucket,
-        Prefix: prefix,
-        ContinuationToken: continuationToken,
-      }),
-    );
-
-    const objects = listed.Contents?.map((entry) => (entry.Key ? { Key: entry.Key } : null)).filter((entry): entry is { Key: string } => Boolean(entry)) ?? [];
-
-    if (objects.length) {
-      await client.send(
-        new DeleteObjectsCommand({
-          Bucket: bucket,
-          Delete: { Objects: objects },
-        }),
-      );
-    }
-
-    continuationToken = listed.NextContinuationToken;
+    const page = await client.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: continuationToken }));
+    keys.push(...(page.Contents ?? []).flatMap(entry => entry.Key ? [entry.Key] : []));
+    continuationToken = page.NextContinuationToken;
   } while (continuationToken);
+  return keys;
+}
+
+async function deleteR2Prefix(client: S3Client, bucket: string, prefix: string, protectedPaths: ReadonlySet<string>) {
+  const keys = (await listR2Keys(client, bucket, prefix)).filter(key => !protectedPaths.has(key));
+  for (let offset = 0; offset < keys.length; offset += 1000) {
+    const objects = keys.slice(offset, offset + 1000).map(Key => ({ Key }));
+    const result = await client.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: objects } }));
+    if (result.Errors?.length) throw new Error("r2-cleanup-incomplete");
+  }
+  if ((await listR2Keys(client, bucket, prefix)).some(key => !protectedPaths.has(key))) throw new Error("r2-cleanup-incomplete");
 }

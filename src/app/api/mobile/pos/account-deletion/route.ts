@@ -36,6 +36,10 @@ export async function POST(request: Request) {
     }
 
     const userId = auth.profile.id;
+    const owned = checked(await auth.admin.from("restaurants").select("id,name").eq("owner_user_id", userId).limit(1));
+    if (owned?.length) {
+      throw new PosError("Tu cuenta es titular de un restaurante. Solicita su cierre o transfiere la titularidad desde yopido.shop/eliminar-restaurante.", 409);
+    }
     const adminRestaurants = auth.restaurants.filter((restaurant) => restaurant.role === "restaurant_admin");
     for (const restaurant of adminRestaurants) {
       const otherAdmins = checked(
@@ -57,7 +61,7 @@ export async function POST(request: Request) {
     }
 
     // Disconnect push tokens, staff table scans, table assignments, and memberships first.
-    await Promise.all([
+    const cleanup = await Promise.all([
       auth.admin.from("restaurant_pos_push_tokens").delete().eq("user_id", userId),
       auth.admin.from("waiter_table_scans").delete().eq("waiter_user_id", userId),
       auth.admin.from("waiter_table_assignments").delete().eq("waiter_user_id", userId),
@@ -67,6 +71,8 @@ export async function POST(request: Request) {
         .eq("user_id", userId),
     ]);
 
+    for (const result of cleanup) checked(result);
+
     const deleteResult = await auth.admin.auth.admin.deleteUser(userId);
     if (!deleteResult.error) {
       return json({
@@ -74,6 +80,10 @@ export async function POST(request: Request) {
         mode: "deleted",
         message: "Tu cuenta y tus datos personales fueron eliminados de forma permanente.",
       });
+    }
+
+    if (deleteResult.error.status !== 500 || !/database error deleting user/i.test(deleteResult.error.message)) {
+      throw new PosError("No pudimos completar la eliminación. Intenta nuevamente o contacta a soporte.", 503);
     }
 
     // If operational/fiscal foreign keys (e.g. historical cash sessions or table visits)

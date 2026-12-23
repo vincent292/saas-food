@@ -137,7 +137,7 @@ export default function PrivacyPage() {
         <h2>Conservación y eliminación de cuenta y datos</h2>
         <p>
           Conservamos la información mientras sea necesaria para operar la cuenta, cumplir obligaciones legales,
-          contables o fiscales del comercio y resolver incidencias de seguridad.
+          contables o fiscales del comercio y resolver incidencias de seguridad. Al eliminar un restaurante, los datos exclusivos se retiran de los sistemas activos. Los registros fiscales necesarios quedan con acceso restringido y las copias de seguridad caducan según los plazos del proveedor. Los datos compartidos con otros comercios o terceros se tratan según sus propias obligaciones.
         </p>
         <p>
           Puedes solicitar o ejecutar la eliminación de tu cuenta desde la app en{" "}

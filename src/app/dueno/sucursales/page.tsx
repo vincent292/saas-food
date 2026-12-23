@@ -48,11 +48,14 @@ export default async function OwnerBranchesPage({ searchParams }: { searchParams
           </div>
         </Card>
 
-        <SectionTitle description="Accesos rapidos para revisar o entrar al panel operativo." title="Directorio interno" />
+        <SectionTitle description="Accesos rapidos para revisar o entrar al panel operativo." title="Directorio interno" action={<Link className={buttonClasses("secondary")} href="/eliminar-restaurante">Solicitudes de eliminación</Link>} />
 
         <div className="grid gap-4 lg:grid-cols-2">
           {summaries.map((summary) => (
-            <BranchSummaryCard key={summary.membership.restaurant.id} summary={summary} />
+            <div key={summary.membership.restaurant.id} className="space-y-2">
+              <BranchSummaryCard summary={summary} />
+              <Link className={buttonClasses("secondary")} href={`/eliminar-restaurante?id=${summary.membership.restaurant.id}`}>Solicitar cierre y eliminación</Link>
+            </div>
           ))}
         </div>
 

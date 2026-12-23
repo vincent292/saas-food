@@ -27,6 +27,7 @@ export default async function RestaurantsPage({ searchParams }: { searchParams: 
               <Archive className="h-4 w-4" />
               Archivados
             </Link>
+            <Link className={buttonClasses("secondary")} href="/eliminar-restaurante">Solicitudes de eliminación</Link>
             <Link className={buttonClasses("primary")} href="/admin/restaurantes/nuevo">
               <Plus className="h-4 w-4" />
               Nuevo dueno
@@ -133,6 +134,7 @@ function RestaurantActions({ ownerUserId, restaurantId, status }: { ownerUserId?
           </button>
         </form>
       )}
+      <Link className={buttonClasses("danger")} href={`/eliminar-restaurante?id=${restaurantId}`}>Eliminar definitivamente</Link>
       <form action={archiveRestaurantAction}>
         <input name="restaurantId" type="hidden" value={restaurantId} />
         <input name="returnTo" type="hidden" value="/admin/restaurantes" />

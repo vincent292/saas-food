@@ -65,6 +65,8 @@ export default function DeleteAccountPage() {
       </section>
 
       <section className="space-y-3">
+        <h2>Cerrar y eliminar un restaurante</h2>
+        <p>El titular puede solicitar el cierre desde Sucursales en el panel web. También puede incluir su cuenta personal si no tiene otros negocios vinculados. Hay siete días para cancelar el cierre programado. Un cierre administrativo confirmado puede ejecutarse de inmediato. Consulta tus <a href="/eliminar-restaurante">solicitudes de eliminación</a>.</p>
         <h2>Qué datos se eliminan y cuáles pueden conservarse</h2>
         <ul>
           <li>
@@ -77,8 +79,7 @@ export default function DeleteAccountPage() {
             <strong>Se conserva únicamente cuando existe obligación legal, contable o de seguridad:</strong> registros
             comerciales del restaurante (pedidos emitidos, movimientos y cierres de caja, comprobantes de venta y
             registros de auditoría antifraude) que pertenecen a la contabilidad del comercio y se mantienen disociados
-            de tus credenciales personales eliminadas durante el plazo legal aplicable (hasta 5 años conforme a normas
-            contables y tributarias).
+            de tus credenciales personales eliminadas durante el periodo y las obligaciones contables y tributarias aplicables.
           </li>
         </ul>
       </section>

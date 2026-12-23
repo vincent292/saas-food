@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { RotateCcw } from "lucide-react";
 import { restoreRestaurantAction } from "@/app/admin/actions";
 import { AdminLayout } from "@/components/layout/AdminLayout";
@@ -20,7 +21,8 @@ export default async function RestorationPage({ searchParams }: { searchParams: 
   return (
     <AdminLayout active="/admin/restauracion" title="Restauracion">
       <SectionTitle
-        description="Restaurantes archivados quedan fuera del acceso normal, pero se conservan para restaurarlos si el cliente vuelve."
+        description="Archivar conserva el historial y permite restaurar el restaurante."
+        action={<Link className={buttonClasses("secondary")} href="/eliminar-restaurante">Solicitudes de eliminación</Link>}
         title="Archivados"
       />
       {error ? (
@@ -51,6 +53,7 @@ export default async function RestorationPage({ searchParams }: { searchParams: 
                   Restaurar
                 </button>
               </form>
+              <Link className={buttonClasses("danger", "mt-2 w-full")} href={`/eliminar-restaurante?id=${restaurant.id}`}>Eliminar definitivamente</Link>
             </div>,
           ])}
         />

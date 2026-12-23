@@ -10,6 +10,16 @@ type Row<T> = {
 export type Database = {
   public: {
     Tables: {
+      restaurant_deletion_requests: Row<{
+        id: string; restaurant_id: string; requested_by: string | null; owner_user_id: string | null;
+        include_owner: boolean; slug: string | null; name: string | null;
+        status: "scheduled" | "cancelled" | "database_deleted" | "completed";
+        execute_after: string; created_at: string; completed_at: string | null;
+        lease_until: string | null; lease_token: string | null; last_error: string | null; attempts: number; last_attempt_at: string | null;
+        previous_status: string | null; previous_deleted_at: string | null; previous_deleted_by: string | null;
+        previous_deactivated_at: string | null; previous_deactivated_by: string | null;
+      }>;
+
       live_checkout_settings: Row<{
         restaurant_id: string; enabled: boolean; entry_code: string;
         radius_m: number; max_sessions: number; idle_minutes: number;
@@ -1493,6 +1503,12 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      restaurant_deletion_shared_assets: { Args: { p_id: string; p_slug: string }; Returns: string[] };
+      restaurant_deletion_preview: { Args: { p_id: string; p_actor: string }; Returns: Json };
+      request_restaurant_deletion: { Args: { p_id: string; p_actor: string; p_slug: string; p_version: string; p_include_owner: boolean; p_immediate: boolean }; Returns: string };
+      cancel_restaurant_deletion: { Args: { p_id: string; p_actor: string }; Returns: undefined };
+      purge_restaurant_database: { Args: { p_request: string }; Returns: undefined };
+
       whatsapp_crm_month_acquisition: {
         Args: { p_restaurant: string; p_conversations: string[]; p_since: string };
         Returns: { conversation_id: string; received_at: string; payload: Json }[];

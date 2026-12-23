@@ -136,10 +136,11 @@ export function CompressedImageInput({
   }
 
   const hidePreview = previewClassName?.split(/\s+/).includes("hidden");
+  const isSquarePreview = previewClassName?.split(/\s+/).includes("aspect-square");
 
   return (
     <label
-      className={cn("block space-y-2 text-sm font-semibold text-[var(--color-body)]", className)}
+      className={cn("block min-w-0 space-y-1.5 text-sm font-semibold text-[var(--color-body)]", className)}
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
       onDragOver={handleDragOver}
@@ -149,11 +150,10 @@ export function CompressedImageInput({
 
       <div
         className={cn(
-          "group relative cursor-pointer rounded-2xl border-2 border-dashed p-3 transition-all",
+          "group relative flex cursor-pointer items-center gap-3.5 rounded-2xl border-2 border-dashed p-3 transition-all",
           isDragging
             ? "border-[var(--primary)] bg-[var(--primary-light)] ring-4 ring-[var(--accent-ring)]"
             : "border-[var(--border-strong)] bg-[var(--color-surface)] hover:border-[var(--primary)] hover:bg-white",
-          hidePreview ? "flex items-center gap-3" : "grid gap-3 sm:grid-cols-[104px_1fr] sm:items-center",
         )}
       >
         <input
@@ -170,32 +170,32 @@ export function CompressedImageInput({
         {!hidePreview ? (
           <div
             className={cn(
-              "grid aspect-[4/3] min-h-24 place-items-center overflow-hidden rounded-xl border border-[var(--border)] bg-white text-[var(--muted)]",
-              previewClassName,
+              "grid shrink-0 place-items-center overflow-hidden rounded-xl border border-[var(--border)] bg-white text-[var(--muted)]",
+              isSquarePreview ? "h-16 w-16" : "h-16 w-20",
             )}
           >
             {previewUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img alt={label} className="h-full w-full object-cover" src={previewUrl} />
             ) : (
-              <ImagePlus className="h-6 w-6 transition-transform group-hover:scale-105" />
+              <ImagePlus className="h-5 w-5 transition-transform group-hover:scale-105" />
             )}
           </div>
         ) : null}
 
         <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex items-center gap-2 text-sm font-bold text-[var(--color-heading)]">
-            <UploadCloud className={cn("h-4 w-4 shrink-0 text-[var(--primary)]", isDragging && "animate-bounce")} />
-            <span className="truncate">
+          <div className="flex items-start gap-2 text-sm font-bold leading-snug text-[var(--color-heading)]">
+            <UploadCloud className={cn("mt-0.5 h-4 w-4 shrink-0 text-[var(--primary)]", isDragging && "animate-bounce")} />
+            <span className="break-words">
               {isDragging
                 ? "Suelta aquí para cargar"
-                : selectedLabel || (acceptPdf ? "Arrastra una imagen o PDF, o haz clic" : "Arrastra tu imagen aquí o haz clic")}
+                : selectedLabel || (acceptPdf ? "Arrastra imagen o PDF, o haz clic" : "Arrastra tu imagen o haz clic")}
             </span>
           </div>
           {help ? (
-            <p className="text-xs font-medium leading-5 text-[var(--muted)]">{help}</p>
+            <p className="text-xs font-medium leading-4 text-[var(--muted)]">{help}</p>
           ) : (
-            <p className="text-xs font-medium leading-5 text-[var(--muted)]">
+            <p className="text-xs font-medium leading-4 text-[var(--muted)]">
               {acceptPdf ? "Imagen o PDF" : "JPG, PNG o imagen desde tu dispositivo"}
             </p>
           )}

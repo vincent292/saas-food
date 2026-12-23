@@ -220,7 +220,7 @@ export function OwnerRestaurantCreateFormClient({
             <div className="pointer-events-none absolute h-64 w-64 rounded-full bg-[#c7f000]/18 blur-3xl" />
             <Image
               alt="Celebración de restaurante abierto en Yopido"
-              className="onboarding-float relative z-10 h-60 w-60 rounded-3xl object-contain drop-shadow-[0_24px_40px_rgba(0,0,0,0.35)] sm:h-72 sm:w-72"
+              className="onboarding-float relative z-10 h-56 w-56 object-contain drop-shadow-[0_24px_40px_rgba(0,0,0,0.35)] [mask-image:radial-gradient(circle,black_62%,transparent_98%)] sm:h-72 sm:w-72"
               height={288}
               priority
               src="/images/onboarding/step-4-celebration.webp"
@@ -292,17 +292,54 @@ export function OwnerRestaurantCreateFormClient({
 
   return (
     <form action={formAction} data-navigation-feedback="off" onSubmit={handleFormSubmit}>
-      <div className="overflow-hidden rounded-[28px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)]">
-        <div className="grid lg:grid-cols-[0.84fr_1.16fr]">
-          {/* LEFT ILLUSTRATED STORYTELLING PANEL */}
-          <aside className="relative flex flex-col justify-between overflow-hidden bg-gradient-to-b from-[#12355b] via-[#102d4e] to-[#0b1f36] p-6 text-white sm:p-8">
+      <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-panel)] sm:rounded-[28px]">
+        <div className="grid lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]">
+          {/* LEFT ILLUSTRATED STORYTELLING PANEL — compact horizontal banner on mobile/tablet, full showcase on desktop */}
+          <aside className="relative flex min-w-0 flex-col justify-between overflow-hidden bg-gradient-to-b from-[#12355b] via-[#102d4e] to-[#0b1f36] p-4 text-white sm:p-6 lg:p-7">
             <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-[#c7f000]/14 blur-3xl" />
             <div className="pointer-events-none absolute -bottom-20 -left-12 h-56 w-56 rounded-full bg-sky-400/12 blur-3xl" />
 
-            <div className="relative z-10 space-y-5">
-              {/* Progress header */}
+            {/* Mobile & Tablet (< lg): compact horizontal illustrated header so form stays above the fold */}
+            <div className="relative z-10 space-y-3 lg:hidden">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#c7f000]/15 px-3 py-1 text-[11px] font-black uppercase tracking-[0.1em] text-[#c7f000] ring-1 ring-[#c7f000]/35">
+                  <Sparkles className="h-3 w-3" />
+                  {activeMeta.badge}
+                </span>
+                <span className="text-xs font-bold text-white/75">{progressPercent}% listo</span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/12">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#c7f000] to-[#e4ff66] transition-all duration-500 ease-out"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+              <div className="onboarding-enter flex items-center gap-3.5" key={`mobile-hero-${step}`}>
+                <div className="relative shrink-0">
+                  <Image
+                    alt={activeMeta.imageAlt}
+                    className="onboarding-float h-20 w-20 object-contain [mask-image:radial-gradient(circle,black_62%,transparent_98%)] sm:h-24 sm:w-24"
+                    height={96}
+                    priority
+                    src={activeMeta.image}
+                    width={96}
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-lg font-black leading-snug tracking-tight text-white sm:text-xl">
+                    {activeMeta.heading}
+                  </h2>
+                  <p className="mt-1 text-xs font-medium leading-5 text-white/80 sm:text-sm">
+                    {activeMeta.story}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Desktop (lg+): full vertical storytelling showcase */}
+            <div className="relative z-10 hidden space-y-5 lg:block">
               <div className="flex items-center justify-between gap-3">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#c7f000]/15 px-3.5 py-1 text-xs font-black uppercase tracking-[0.12em] text-[#c7f000] ring-1 ring-[#c7f000]/35">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#c7f000]/15 px-3 py-1 text-[11px] font-black uppercase tracking-[0.1em] text-[#c7f000] ring-1 ring-[#c7f000]/35">
                   <Sparkles className="h-3.5 w-3.5" />
                   {activeMeta.badge}
                 </span>
@@ -316,24 +353,24 @@ export function OwnerRestaurantCreateFormClient({
                 />
               </div>
 
-              {/* Animated 3D Gemini Illustration */}
-              <div className="onboarding-enter relative mx-auto flex max-w-[270px] items-center justify-center py-2" key={`art-${step}`}>
+              {/* Animated 3D Gemini Illustration with seamless radial mask */}
+              <div className="onboarding-enter relative mx-auto flex max-w-[240px] items-center justify-center py-1" key={`art-${step}`}>
                 <div className="pointer-events-none absolute inset-4 rounded-full bg-[#c7f000]/14 blur-2xl" />
-                <SparkleStar className="onboarding-sparkle pointer-events-none absolute left-2 top-4 h-5 w-5 text-[#c7f000]" />
-                <SparkleStar className="onboarding-sparkle-delay pointer-events-none absolute bottom-6 right-2 h-4 w-4 text-[#c7f000]/90" />
+                <SparkleStar className="onboarding-sparkle pointer-events-none absolute left-1 top-3 h-4 w-4 text-[#c7f000]" />
+                <SparkleStar className="onboarding-sparkle-delay pointer-events-none absolute bottom-5 right-1 h-3.5 w-3.5 text-[#c7f000]/90" />
                 <Image
                   alt={activeMeta.imageAlt}
-                  className="onboarding-float relative z-10 h-52 w-52 rounded-3xl object-contain sm:h-60 sm:w-60"
-                  height={240}
+                  className="onboarding-float relative z-10 h-52 w-52 object-contain [mask-image:radial-gradient(circle,black_62%,transparent_98%)] xl:h-56 xl:w-56"
+                  height={224}
                   priority
                   src={activeMeta.image}
-                  width={240}
+                  width={224}
                 />
               </div>
 
               {/* Storytelling headline & copy */}
-              <div className="onboarding-enter space-y-2 text-center lg:text-left" key={`copy-${step}`}>
-                <h2 className="text-2xl font-black leading-tight tracking-tight text-white sm:text-[26px]">
+              <div className="onboarding-enter space-y-2" key={`copy-${step}`}>
+                <h2 className="text-[22px] font-black leading-tight tracking-tight text-white xl:text-2xl">
                   {activeMeta.heading}
                 </h2>
                 <p className="text-sm font-medium leading-6 text-white/78">{activeMeta.story}</p>
@@ -350,13 +387,14 @@ export function OwnerRestaurantCreateFormClient({
                       <Store className="h-5 w-5 text-[#c7f000]" />
                     )}
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-black text-white">
                       {previewName.trim() || "Tu restaurante"}
                     </p>
-                    <p className="truncate font-mono text-xs text-white/70">
-                      yopido.shop/{displaySlug} · {previewCity}
+                    <p className="truncate font-mono text-[11px] text-white/75">
+                      yopido.shop/{displaySlug}
                     </p>
+                    <p className="text-[11px] font-semibold text-[#c7f000]/90">{previewCity}</p>
                   </div>
                 </div>
               </div>
@@ -403,7 +441,7 @@ export function OwnerRestaurantCreateFormClient({
           </aside>
 
           {/* RIGHT FORM PANEL */}
-          <div className="flex flex-col justify-between p-6 sm:p-8">
+          <div className="flex min-w-0 flex-col justify-between p-4 sm:p-6 lg:p-8">
             <div>
               {/* Mobile step tabs */}
               <div className="mb-5 grid grid-cols-3 gap-2 lg:hidden">
@@ -514,18 +552,20 @@ export function OwnerRestaurantCreateFormClient({
                     </Select>
                   </FieldLabel>
 
-                  <CompressedImageInput
-                    help="Recomendado: cuadrado 800 x 800 px."
-                    label="Logo"
-                    name="logoFile"
-                    onPreviewUrlChange={setLogoPreviewUrl}
-                    previewClassName="aspect-square"
-                  />
-                  <CompressedImageInput
-                    help="Recomendado: 1600 x 900 px. Evita texto pequeño dentro de la imagen."
-                    label="Banner"
-                    name="bannerFile"
-                  />
+                  <div className="grid gap-4 md:col-span-2 xl:grid-cols-2">
+                    <CompressedImageInput
+                      help="Recomendado: cuadrado 800 x 800 px."
+                      label="Logo"
+                      name="logoFile"
+                      onPreviewUrlChange={setLogoPreviewUrl}
+                      previewClassName="aspect-square"
+                    />
+                    <CompressedImageInput
+                      help="Recomendado: 1600 x 900 px. Sin texto pequeño."
+                      label="Banner"
+                      name="bannerFile"
+                    />
+                  </div>
 
                   <div className="md:col-span-2">
                     <FieldLabel label="Descripción breve de tu negocio">
@@ -656,17 +696,33 @@ export function OwnerRestaurantCreateFormClient({
               )}
 
               {step === 1 ? (
-                <Button className="min-h-12 w-full sm:w-auto" onClick={() => goToStep(2)} type="button">
+                <Button
+                  className="min-h-12 w-full sm:w-auto"
+                  key="step-1-next"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    goToStep(2);
+                  }}
+                  type="button"
+                >
                   Continuar a ubicación
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               ) : step === 2 ? (
-                <Button className="min-h-12 w-full sm:w-auto" onClick={() => goToStep(3)} type="button">
+                <Button
+                  className="min-h-12 w-full sm:w-auto"
+                  key="step-2-next"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    goToStep(3);
+                  }}
+                  type="button"
+                >
                   Continuar al último paso
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               ) : (
-                <Button className="min-h-12 w-full sm:w-auto" disabled={pending} type="submit">
+                <Button className="min-h-12 w-full sm:w-auto" disabled={pending} key="step-3-submit" type="submit">
                   {pending ? null : <Building2 className="h-4 w-4" />}
                   {pending ? "Creando restaurante..." : submitLabel}
                 </Button>
@@ -689,7 +745,7 @@ export function OwnerRestaurantCreateFormClient({
 
 function FieldLabel({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="space-y-1.5">
+    <div className="min-w-0 space-y-1.5">
       <p className="text-xs font-black uppercase tracking-[0.1em] text-[var(--muted)]">{label}</p>
       {children}
     </div>

@@ -21,36 +21,51 @@ export function OwnerOnboarding({
   const displayName = fullName || email;
 
   return (
-    <main className="min-h-screen bg-[var(--color-surface)] px-4 py-6 text-[var(--color-heading)] sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-6xl space-y-6">
+    <main className="min-h-screen bg-[var(--color-surface)] px-3 py-4 text-[var(--color-heading)] sm:px-6 sm:py-6 lg:px-8">
+      <div className="mx-auto max-w-6xl space-y-4 sm:space-y-6">
         {/* Compact modern owner bar */}
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 shadow-[var(--shadow-card)] sm:px-6">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex min-h-9 items-center gap-2 rounded-full bg-[var(--primary-light)] px-3.5 text-xs font-black uppercase tracking-[0.08em] text-[var(--primary)]">
-              {isSuspended ? <AlertTriangle className="h-4 w-4" /> : isExpansion ? <Store className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
-              {isSuspended ? "Cuenta suspendida" : isExpansion ? "Sucursal habilitada" : "Bienvenido a yopido.shop"}
-            </span>
-            <div>
-              <p className="text-sm font-black text-[var(--color-heading)]">
-                {isSuspended
-                  ? `Hola ${displayName}`
-                  : isExpansion
-                    ? `Hola ${displayName} · Expande tu negocio`
-                    : `Hola ${displayName} · Crea tu primer negocio`}
-              </p>
-              <p className="text-xs font-semibold text-[var(--muted)]">{email}</p>
+        <header className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between sm:rounded-3xl sm:px-6 sm:py-4">
+          <div className="flex min-w-0 items-center justify-between gap-3 sm:justify-start">
+            <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--primary-light)] px-3 py-1.5 text-[11px] font-black uppercase tracking-[0.08em] text-[var(--primary)]">
+                {isSuspended ? <AlertTriangle className="h-3.5 w-3.5" /> : isExpansion ? <Store className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
+                <span className="hidden sm:inline">
+                  {isSuspended ? "Cuenta suspendida" : isExpansion ? "Sucursal habilitada" : "yopido.shop"}
+                </span>
+                <span className="sm:hidden">yopido</span>
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-black text-[var(--color-heading)]">
+                  {isSuspended
+                    ? `Hola ${displayName}`
+                    : isExpansion
+                      ? `Expande tu negocio · ${displayName}`
+                      : `Hola ${displayName}`}
+                </p>
+                <p className="truncate text-xs font-semibold text-[var(--muted)]">{email}</p>
+              </div>
             </div>
+
+            <form action={signOutAction} className="shrink-0 sm:hidden">
+              <button
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-white px-3 text-xs font-bold text-[var(--color-heading)] transition hover:bg-[var(--color-hover)]"
+                type="submit"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Salir
+              </button>
+            </form>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:gap-3">
             {activation ? (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <MiniMetric label="Activas" value={String(activation.used)} />
                 <MiniMetric label="Disponibles" value={String(activation.remaining)} />
                 <MiniMetric label="Archivadas" value={String(activation.archived)} />
               </div>
             ) : null}
-            <form action={signOutAction}>
+            <form action={signOutAction} className="hidden sm:block">
               <button
                 className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-white px-4 text-xs font-bold text-[var(--color-heading)] transition hover:bg-[var(--color-hover)]"
                 type="submit"

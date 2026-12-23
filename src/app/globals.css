@@ -728,6 +728,12 @@ body.public-restaurant-order-page .public-bottom-navigation-spacer {
 .ui-input { scroll-margin-block:7rem 2rem; }
 .ui-input[aria-invalid="true"],.ui-input:user-invalid { border-color:var(--color-danger-strong); }
 .ui-input::placeholder { opacity:1; }
+.ui-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 0.75rem center;
+  background-repeat: no-repeat;
+  background-size: 16px 16px;
+}
 .ui-surface { min-width:0; }
 .ui-badge { max-width:100%; line-height:1.35; overflow-wrap:anywhere; }
 .ui-section-title h2 { text-wrap:balance; letter-spacing:-.025em; line-height:1.25; }

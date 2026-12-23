@@ -398,7 +398,7 @@ export function GoogleLocationFields({
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button onClick={useCurrentLocation} type="button" variant="secondary">
           <LocateFixed className="h-4 w-4" />
-          Usar mi ubicacion
+          Usar mi ubicación
         </Button>
         <Button disabled={!apiKey} onClick={() => setMapOpen((value) => !value)} type="button" variant="secondary">
           <MapPinned className="h-4 w-4" />
@@ -408,7 +408,7 @@ export function GoogleLocationFields({
       {!apiKey ? <p className="text-xs font-semibold text-[var(--muted)]">El mapa no está disponible. Puedes usar el GPS o ingresar la ubicación manualmente.</p> : null}
       {mapOpen && apiKey ? (
         <div className="rounded-2xl bg-[var(--primary-light)] p-3 text-xs font-black text-[var(--primary)]">
-          Toca el mapa o arrastra el pin para guardar la ubicacion.
+          Toca el mapa o arrastra el pin para guardar la ubicación.
         </div>
       ) : null}
       {gpsStatus ? <p className="text-xs font-black text-[var(--primary)]">{gpsStatus}</p> : null}

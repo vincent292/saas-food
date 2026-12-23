@@ -89,6 +89,10 @@ export const mobileDirectoryService = {
       const options = fulfillmentByRestaurant.get(card.restaurant.id);
       return {
         ...mobileRestaurant(card.restaurant, card),
+        primaryCategory: card.primaryCategory,
+        primaryCategoryLabel: card.primaryCategoryLabel,
+        categories: card.categories,
+        currentAnnouncementTitle: card.currentAnnouncement?.type === "announcement" ? card.currentAnnouncement.title : undefined,
         businessHours: hoursByRestaurant.get(card.restaurant.id),
         isTemporarilyClosed: card.isTemporarilyClosed,
         closureEndsAt: card.currentAnnouncement?.type === "closure" ? card.currentAnnouncement.endsAt : undefined,
@@ -108,6 +112,9 @@ export const mobileDirectoryService = {
         name: product.name,
         description: product.description,
         price: product.price,
+        compareAtPrice: product.compareAtPrice,
+        productKind: product.productKind,
+        categoryName: product.categoryName,
         imageUrl: product.imageUrl,
         orderCount: product.orderCount,
       }));
@@ -119,6 +126,8 @@ export const mobileDirectoryService = {
       mostOrderedRestaurants: directory.mostOrderedRestaurants.map(summarize),
       mostOrderedProducts: products.filter((product) => product.orderCount > 0).slice(0, 12),
       productSuggestions: products,
+      dailyPromos: directory.dailyPromos.filter((promo) => restaurantIds.has(promo.restaurantId)),
+      hasActiveOwnerPromos: directory.hasActiveOwnerPromos,
     };
   },
 

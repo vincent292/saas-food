@@ -107,3 +107,43 @@ test("restaurant deletion is confirmed, isolated, cancellable, and immediately a
     await db.close();
   }
 });
+
+test("scheduled deletion dispatch uses a dedicated signed request and only expires reviewed records", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      create role anon; create role authenticated; create role service_role;
+      create schema vault; create schema extensions; create schema cron; create schema net;
+      create table vault.secrets(id uuid primary key, name text, secret text);
+      create view vault.decrypted_secrets as select name,secret as decrypted_secret from vault.secrets;
+      create function vault.create_secret(p_secret text,p_name text) returns uuid language sql as
+        $$insert into vault.secrets values(gen_random_uuid(),p_name,p_secret) returning id$$;
+      create function vault.update_secret(p_id uuid,p_secret text) returns void language sql as
+        $$update vault.secrets set secret=p_secret where id=p_id$$;
+      create function extensions.hmac(text,text,text) returns bytea language sql as $$select decode(repeat('ab',32),'hex')$$;
+      create function cron.schedule(text,text,text) returns bigint language sql as $$select 1::bigint$$;
+      create table requests(url text, headers jsonb);
+      create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds int) returns bigint language sql as
+        $$insert into requests values(url,headers) returning 1::bigint$$;
+      create table restaurant_deletion_requests(status text,execute_after timestamptz,lease_until timestamptz);
+      create table restaurant_deletion_financial_records(retained_until timestamptz);
+      insert into restaurant_deletion_financial_records values (null),(now()-interval '1 day'),(now()+interval '1 day');
+    `);
+    await db.exec(readFileSync(new URL("../supabase/migrations/20261223212431_restaurant_deletion_scheduler.sql", import.meta.url), "utf8"));
+    const query = sql => db.query(sql);
+    await query("select dispatch_restaurant_deletion_worker()");
+    assert.equal((await query("select count(*)::int as n from restaurant_deletion_financial_records")).rows[0].n, 2);
+    assert.equal((await query("select count(*)::int as n from requests")).rows[0].n, 0);
+    await query("select configure_restaurant_deletion_worker(repeat('x',64))");
+    await query("insert into restaurant_deletion_requests values('scheduled',now()-interval '1 minute',null)");
+    await query("select dispatch_restaurant_deletion_worker()");
+    const { url, headers } = (await query("select * from requests")).rows[0];
+    assert.equal(url, "https://www.yopido.shop/api/cron/restaurant-deletions");
+    assert.match(headers["X-Deletion-Time"], /^\d+$/);
+    assert.equal(headers["X-Deletion-Signature"], "ab".repeat(32));
+    assert.ok(!JSON.stringify(headers).includes("x".repeat(64)));
+    assert.equal((await query("select has_function_privilege('authenticated','public.configure_restaurant_deletion_worker(text)','EXECUTE') as allowed")).rows[0].allowed, false);
+  } finally {
+    await db.close();
+  }
+});

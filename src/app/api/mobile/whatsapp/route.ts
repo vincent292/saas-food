@@ -49,7 +49,7 @@ export async function GET(request: Request) {
 
     const auth = await session(request);
     cashierAccess(auth, parsed.data.restaurantId);
-    const workspace = await whatsappCrmService.getWorkspace(parsed.data.restaurantId, parsed.data.conversation);
+    const workspace = await whatsappCrmService.getWorkspace(parsed.data.restaurantId, parsed.data.conversation, { includeUsage: false });
 
     // The cashier needs only the operational inbox. Billing, bot setup and
     // owner-only metrics remain in the restaurant CRM.

@@ -1493,6 +1493,10 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      whatsapp_crm_month_acquisition: {
+        Args: { p_restaurant: string; p_conversations: string[]; p_since: string };
+        Returns: { conversation_id: string; received_at: string; payload: Json }[];
+      };
       live_checkout_staff: { Args: { p_restaurant_id: string; p_manage?: boolean }; Returns: boolean };
       live_checkout_expiry: {
         Args: { p_settings: Database["public"]["Tables"]["live_checkout_settings"]["Row"]; p_now: string };

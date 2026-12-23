@@ -3,7 +3,7 @@ import type { CatalogPilotModel } from "./whatsapp-catalog-models.ts";
 type CatalogProvider = Exclude<CatalogPilotModel, "off">;
 export type PilotTurn = { role: "user" | "assistant"; text: string };
 type PilotReply = { kind: "chat"; reply: string; source: "model" };
-type CatalogQuestion = { kind: "menu" | "catalog"; query: string; promotions: boolean; source: "model" | "rules" };
+type CatalogQuestion = { kind: "menu" | "catalog"; query: string; promotions: boolean; source: "model" | "rules" | "direct" };
 
 const menuWords = /\b(menu|carta|catalogo)\b/;
 const promoWords = /\b(prom[o]+(?:cion(?:es)?|s)?|ofertas?|descuentos?)\b/g;
@@ -44,6 +44,11 @@ export function catalogQuestionText(value: string) {
   const text = normalize(candidate);
   if (menuWords.test(text) || text.search(promoWords) >= 0 || questionWords.test(text) || /[?¿]/.test(text)) return text;
   return null;
+}
+
+export function isDirectCatalogMenuQuestion(text: string) {
+  const question = catalogQuestionText(text);
+  return Boolean(question && /^(?:(?:quiero|quisiera|puedo) ver |(?:muestra|mostrame|ver) )?(?:(?:el|la|su|tu) )?(?:menu|carta|catalogo)[?.!]*$/.test(question));
 }
 
 function fallbackQuestion(text: string): CatalogQuestion | null {
@@ -162,47 +167,67 @@ export async function interpretCatalogQuestion(
   model: CatalogProvider,
   apiKey?: string,
   request = fetch,
-  options: { history?: PilotTurn[]; catalogOnly?: boolean } = {},
+  options: { history?: PilotTurn[]; catalogOnly?: boolean; onTiming?: (event: { model: CatalogProvider; durationMs: number; outcome: string; status?: number }) => void } = {},
 ): Promise<CatalogQuestion | PilotReply | null> {
   const catalogQuestion = catalogQuestionText(text);
   const question = options.catalogOnly ? catalogQuestion : pilotMessageText(text);
-  if (!question) return null;
-  const fallback = catalogQuestion ? fallbackQuestion(catalogQuestion) : null;
-  if (!apiKey) return fallback;
+  const started = performance.now();
+  let outcome = "skipped";
+  let httpStatus: number | undefined;
   try {
-    const input = options.history?.length
-      ? JSON.stringify({ previousTurns: options.history, latestMessage: question })
-      : question;
-    const { url, headers, body } = catalogRequest(model, input, apiKey);
-    const response = await request(url, {
-      method: "POST",
-      headers: { ...headers, "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(5000),
-      body: JSON.stringify(body),
-    });
-    if (!response.ok) return fallback;
-    const result = catalogResponseText(model, await response.json() as CatalogResponse);
-    if (typeof result !== "string") return fallback;
-    const decision = JSON.parse(result) as { kind?: unknown; query?: unknown; promotions?: unknown; reply?: unknown };
-    const normalizedQuestion = normalize(question);
-    const mentionsPromotions = normalizedQuestion.search(promoWords) >= 0;
-    if (mentionsPromotions && fallback?.kind === "catalog" && !fallback.query && decision.promotions === true) {
-      return { ...fallback, source: "model" };
+    if (!question) return null;
+    const fallback = catalogQuestion ? fallbackQuestion(catalogQuestion) : null;
+    if (!apiKey) { outcome = "missing_key"; return fallback; }
+    if (isDirectCatalogMenuQuestion(question) && fallback?.kind === "menu") {
+      outcome = "direct";
+      return { ...fallback, source: "direct" };
     }
-    if (decision.kind === "other") return menuWords.test(normalizedQuestion) || mentionsPromotions ? fallback : null;
-    if (decision.kind === "chat") {
-      if (options.catalogOnly || mentionsPromotions || menuWords.test(normalizedQuestion)) return fallback;
-      const reply = typeof decision.reply === "string" ? decision.reply.trim() : "";
-      return reply && reply.length <= 360 && !/https?:|www\.|modo prueba|reglas de respaldo/i.test(reply)
-        ? { kind: "chat", reply, source: "model" }
-        : fallback;
+    outcome = "invalid_response";
+    try {
+      const input = options.history?.length
+        ? JSON.stringify({ previousTurns: options.history, latestMessage: question })
+        : question;
+      const { url, headers, body } = catalogRequest(model, input, apiKey);
+      const response = await request(url, {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(5000),
+        body: JSON.stringify(body),
+      });
+      httpStatus = response.status;
+      if (!response.ok) { outcome = "http_error"; return fallback; }
+      const result = catalogResponseText(model, await response.json() as CatalogResponse);
+      if (typeof result !== "string") return fallback;
+      const decision = JSON.parse(result) as { kind?: unknown; query?: unknown; promotions?: unknown; reply?: unknown };
+      const normalizedQuestion = normalize(question);
+      const mentionsPromotions = normalizedQuestion.search(promoWords) >= 0;
+      if (mentionsPromotions && fallback?.kind === "catalog" && !fallback.query && decision.promotions === true) {
+        outcome = "model";
+        return { ...fallback, source: "model" };
+      }
+      if (decision.kind === "other") { outcome = "other"; return menuWords.test(normalizedQuestion) || mentionsPromotions ? fallback : null; }
+      if (decision.kind === "chat") {
+        if (options.catalogOnly || mentionsPromotions || menuWords.test(normalizedQuestion)) return fallback;
+        const reply = typeof decision.reply === "string" ? decision.reply.trim() : "";
+        if (reply && reply.length <= 360 && !/https?:|www\.|modo prueba|reglas de respaldo/i.test(reply)) {
+          outcome = "model";
+          return { kind: "chat", reply, source: "model" };
+        }
+        return fallback;
+      }
+      if (decision.kind !== "menu" && decision.kind !== "catalog") return fallback;
+      if (typeof decision.query !== "string" || typeof decision.promotions !== "boolean") return fallback;
+      const query = normalize(decision.query).replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+      const promotions = decision.promotions || mentionsPromotions;
+      if (decision.kind === "catalog" && !query && !promotions) return fallback;
+      outcome = "model";
+      return { kind: decision.kind, query, promotions, source: "model" };
+    } catch (error) {
+      outcome = error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name)
+        ? "timeout" : httpStatus && httpStatus >= 200 && httpStatus < 300 ? "invalid_response" : "request_error";
+      return fallback;
     }
-    if (decision.kind !== "menu" && decision.kind !== "catalog") return fallback;
-    if (typeof decision.query !== "string" || typeof decision.promotions !== "boolean") return fallback;
-    const query = normalize(decision.query).replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
-    const promotions = decision.promotions || mentionsPromotions;
-    return decision.kind === "catalog" && !query && !promotions ? fallback : { kind: decision.kind, query, promotions, source: "model" };
-  } catch {
-    return fallback;
+  } finally {
+    options.onTiming?.({ model, durationMs: Math.round(performance.now() - started), outcome, status: httpStatus });
   }
 }

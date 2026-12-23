@@ -15,7 +15,7 @@ function load(path, mocks = {}, globals = {}, extra = '') {
   const exports = {};
   vm.runInNewContext(output, {
     exports, require: (name) => name in mocks ? mocks[name] : require(name), console,
-    crypto, TextEncoder, TextDecoder, Uint8Array, atob, btoa, Request, Response, URL, AbortSignal,
+    crypto, performance, TextEncoder, TextDecoder, Uint8Array, atob, btoa, Request, Response, URL, AbortSignal,
     process: { env: {} }, ...globals,
   });
   return exports;
@@ -660,4 +660,58 @@ test('the mobile WhatsApp inbox is restricted to the cashier role and marks its 
   assert.match(mobileInbox, /restaurant\.role !== "cashier"/);
   assert.match(mobileInbox, /source: "pos_cashier"/);
   assert.match(mobileInbox, /Billing, bot setup and[\s\S]*owner-only metrics remain/);
+});
+
+test('operational inbox skips Meta analytics while retaining campaign attribution and selected history', async () => {
+  const now = new Date().toISOString();
+  const rows = {
+    restaurant_whatsapp_connections: [{ restaurant_id: restaurantA, phone_number_id: '101', waba_id: '123', display_phone_number: '+59170000001', status: 'connected' }],
+    whatsapp_conversations: [{ id: 'chat-a', restaurant_id: restaurantA, channel_key: '101', from_phone: customerPhone, customer_id: 'customer', updated_at: now }],
+    whatsapp_messages: [{ id: 'one', conversation_id: 'chat-a', received_at: now, from_phone: customerPhone, payload: { direction: 'inbound', referral: { source_id: 'ad' } } }],
+  };
+  const { client, service } = serviceFixture(rows);
+  let analyticsCalls = 0;
+  let acquisitionsCalls = 0;
+  client.rpc = async (name, args) => {
+    assert.equal(name, 'whatsapp_crm_month_acquisition');
+    assert.equal(args.p_restaurant, restaurantA);
+    assert.deepEqual(Array.from(args.p_conversations), ['chat-a']);
+    acquisitionsCalls++;
+    return { data: rows.whatsapp_messages, error: null };
+  };
+  const { whatsappCrmService } = load('src/lib/services/whatsapp-crm.service.ts', {
+    '@/lib/supabase/admin': { createAdminClient: () => client },
+    '@/lib/supabase/env': { hasSupabaseEnv: () => true },
+    '@/lib/services/whatsapp-connection.service': { ...service, resolveWhatsAppSender: async () => ({ token: 'fake', phoneNumberId: '101' }) },
+  }, { fetch: async () => { analyticsCalls++; throw new Error('analytics unavailable'); } });
+  const inbox = await whatsappCrmService.getWorkspace(restaurantA, 'chat-a', { includeUsage: false });
+  assert.equal(analyticsCalls, 0);
+  assert.equal(acquisitionsCalls, 1);
+  assert.equal(inbox.conversations[0].acquisitionSource, 'meta_entry');
+  assert.equal(inbox.messages[0].id, 'one');
+});
+
+test('signed batch retains message order and deduplicates a repeated webhook delivery', async () => {
+  const cipher = await credentials.encryptWhatsAppToken('branch-token', secret, restaurantA);
+  const fixture = webhookFixture({
+    restaurant_whatsapp_connections: [{ phone_number_id: '101', restaurant_id: restaurantA, status: 'connected', token_ciphertext: cipher }],
+    restaurants: [{ id: restaurantA, status: 'active', deleted_at: null }],
+    whatsapp_conversations: [{ id: 'chat-a', restaurant_id: restaurantA, channel_key: '101', from_phone: customerPhone, state: 'handoff' }],
+  }, { WHATSAPP_CREDENTIALS_KEY: secret, META_APP_SECRET: 'app-secret' });
+  const timestamp = Math.floor(Date.now() / 1000);
+  const body = JSON.stringify({ entry: [{ changes: [{ field: 'messages', value: {
+    metadata: { phone_number_id: '101' },
+    messages: ['first', 'second'].map((id, index) => ({
+      id, from: customerPhone, type: 'text', text: { body: 'Synthetic' }, timestamp: String(timestamp + index),
+    })),
+  } }] }] });
+  const signature = createHmac('sha256', 'app-secret').update(body).digest('hex');
+  const deliver = () => fixture.bot.receiveWhatsAppWebhook(new Request('https://example.test', {
+    method: 'POST', headers: { 'x-hub-signature-256': 'sha256=' + signature }, body,
+  }));
+  assert.equal((await (await deliver()).json()).saved, 2);
+  assert.equal(fixture.rows.whatsapp_conversations[0].last_message_id, 'second');
+  assert.equal((await (await deliver()).json()).saved, 0);
+  assert.equal(fixture.rows.whatsapp_messages.length, 2);
+  assert.equal(fixture.sends.length, 0);
 });

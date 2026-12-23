@@ -45,7 +45,7 @@ function fixture({ rows = {}, fetcher, extra = '' } = {}) {
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, {
     exports, require: name => name.startsWith('https://') ? { createClient: () => db } : name.includes('whatsapp-credentials') ? {} : require(name),
     Deno: { env: { get: key => ({ SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'test', NEXT_PUBLIC_SITE_URL: 'https://yopido.shop', META_APP_SECRET: 'signed-test-secret' })[key] }, serve() {} },
-    crypto, console, Uint8Array, TextEncoder, TextDecoder, URL, Request, Response, AbortSignal, FormData, Blob, atob, btoa,
+    crypto, console, performance, Uint8Array, TextEncoder, TextDecoder, URL, Request, Response, AbortSignal, FormData, Blob, atob, btoa,
     fetch: async (url, options) => {
       const request = { url: String(url), options, body: typeof options.body === 'string' ? JSON.parse(options.body) : options.body };
       requests.push(request);

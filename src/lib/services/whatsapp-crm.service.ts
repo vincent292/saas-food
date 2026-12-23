@@ -122,7 +122,7 @@ function payloadRecord(value: Json): JsonRecord {
   return isRecord(value) ? value : {};
 }
 
-function messageDirection(row: MessageRow): "inbound" | "outbound" {
+function messageDirection(row: Pick<MessageRow, "payload">): "inbound" | "outbound" {
   const payload = payloadRecord(row.payload);
   return payload.direction === "outbound" ? "outbound" : "inbound";
 }
@@ -372,7 +372,7 @@ export async function fetchMetaWhatsAppUsage(restaurantId: string, connection: U
   } catch { return null; }
 }
 
-function acquisitionForConversation(rows: MessageRow[]) {
+function acquisitionForConversation(rows: Pick<MessageRow, "payload" | "received_at">[]) {
   const firstInbound = [...rows]
     .filter((row) => messageDirection(row) === "inbound")
     .sort((a, b) => (a.received_at ?? "").localeCompare(b.received_at ?? ""))[0];
@@ -406,7 +406,8 @@ async function getConversationForMessage(admin: NonNullable<ReturnType<typeof cr
 }
 
 export const whatsappCrmService = {
-  async getWorkspace(restaurantId: string, selectedConversationId?: string): Promise<WhatsAppCrmWorkspace> {
+  async getWorkspace(restaurantId: string, selectedConversationId?: string, { includeUsage = true } = {}): Promise<WhatsAppCrmWorkspace> {
+    const started = performance.now();
     let whatsappConfigured = Boolean(process.env.WHATSAPP_TOKEN?.trim() && process.env.WHATSAPP_PHONE_NUMBER_ID?.trim());
 
     if (!hasSupabaseEnv()) {
@@ -478,7 +479,32 @@ export const whatsappCrmService = {
     const phones = conversationsRaw.map((conversation) => conversation.from_phone);
     const customerIds = conversationsRaw.map((conversation) => conversation.customer_id);
 
-    const [customersResult, messagesResult, receivedCountResult, sentCountResult, metaUsage, draftsResult, ordersResult, monthlyMessagesResult, campaignWindowsResult] = await Promise.all([
+    const conversationIds = conversationsRaw.map((conversation) => conversation.id);
+    const defaultRaw = branchConnectionStatus
+      ? conversationsRaw.find((conversation) => conversation.channel_key !== "platform")
+      : conversationsRaw[0];
+    const selectedRaw = conversationsRaw.find((conversation) => conversation.id === selectedConversationId) ?? defaultRaw;
+    const selectedMessagesQuery = selectedRaw
+      ? admin.from("whatsapp_messages")
+          .select("id,conversation_id,message_id,from_phone,contact_name,message_type,message_text,payload,whatsapp_timestamp,received_at")
+          .eq("conversation_id", selectedRaw.id)
+          .order("received_at", { ascending: false }).limit(120)
+      : Promise.resolve({ data: [] as MessageRow[] });
+    const monthlyMessages = async () => {
+      if (!conversationIds.length) return { data: [] };
+      if (!includeUsage && typeof admin.rpc === "function") {
+        const result = await admin.rpc("whatsapp_crm_month_acquisition", {
+          p_restaurant: restaurantId, p_conversations: conversationIds, p_since: startOfBoliviaMonthIso(),
+        });
+        if (!result.error) return result;
+      }
+      // Compatible with servers where the new migration has not yet been applied.
+      return admin.from("whatsapp_messages")
+        .select("conversation_id,received_at,payload")
+        .in("conversation_id", conversationIds)
+        .gte("received_at", startOfBoliviaMonthIso()).order("received_at", { ascending: true }).limit(20000);
+    };
+    const [customersResult, messagesResult, receivedCountResult, sentCountResult, metaUsage, draftsResult, ordersResult, monthlyMessagesResult, campaignWindowsResult, selectedMessagesResult] = await Promise.all([
       customerIds.length
         ? admin.from("whatsapp_customers").select("id,phone,display_name").in("id", customerIds)
         : Promise.resolve({ data: [] as CustomerRow[] }),
@@ -490,17 +516,17 @@ export const whatsappCrmService = {
             .order("received_at", { ascending: false })
             .limit(Math.max(240, phones.length * 8))
         : Promise.resolve({ data: [] as MessageRow[] }),
-      connection?.phone_number_id
+      includeUsage && connection?.phone_number_id
         ? admin.from("whatsapp_messages").select("id", { count: "exact", head: true })
           .eq("to_phone_number_id", connection.phone_number_id).gte("received_at", startOfBoliviaMonthIso())
           .eq("payload->>direction", "inbound")
         : Promise.resolve({ count: null, error: null }),
-      connection?.phone_number_id
+      includeUsage && connection?.phone_number_id
         ? admin.from("whatsapp_messages").select("id", { count: "exact", head: true })
           .eq("to_phone_number_id", connection.phone_number_id).gte("received_at", startOfBoliviaMonthIso())
           .eq("payload->>direction", "outbound").neq("payload->>source", "business_app")
         : Promise.resolve({ count: null, error: null }),
-      fetchMetaWhatsAppUsage(restaurantId, connection),
+      includeUsage ? fetchMetaWhatsAppUsage(restaurantId, connection) : Promise.resolve(emptyUsage),
       conversationsRaw.length
         ? admin
             .from("whatsapp_order_drafts")
@@ -520,20 +546,13 @@ export const whatsappCrmService = {
             .order("created_at", { ascending: false })
             .limit(300)
         : Promise.resolve({ data: [] as OrderRow[] }),
-      conversationsRaw.length
-        ? admin
-            .from("whatsapp_messages")
-            .select("id,conversation_id,message_id,from_phone,contact_name,message_type,message_text,payload,whatsapp_timestamp,received_at")
-            .in("conversation_id", conversationsRaw.map((conversation) => conversation.id))
-            .gte("received_at", startOfBoliviaMonthIso())
-            .order("received_at", { ascending: true })
-            .limit(20000)
-        : Promise.resolve({ data: [] as MessageRow[] }),
+      monthlyMessages(),
       phones.length && connection?.phone_number_id
         ? admin.from("whatsapp_free_entry_windows").select("phone_number_id,customer_phone,expires_at")
           .eq("restaurant_id", restaurantId).eq("phone_number_id", connection.phone_number_id)
           .in("customer_phone", phones).gt("expires_at", new Date().toISOString())
         : Promise.resolve({ data: [] }),
+      selectedMessagesQuery,
     ]);
 
     const confirmedCampaignWindows = new Map<string, string>((campaignWindowsResult.data ?? []).map((window: { phone_number_id: string; customer_phone: string; expires_at: string }) =>
@@ -571,8 +590,8 @@ export const whatsappCrmService = {
       ordersByPhone.set(phone, current);
     }
 
-    const monthlyRowsByConversation = new Map<string, MessageRow[]>();
-    for (const row of (monthlyMessagesResult.data ?? []) as MessageRow[]) {
+    const monthlyRowsByConversation = new Map<string, Pick<MessageRow, "payload" | "received_at">[]>();
+    for (const row of monthlyMessagesResult.data ?? []) {
       if (!row.conversation_id) continue;
       const current = monthlyRowsByConversation.get(row.conversation_id) ?? [];
       current.push(row);
@@ -627,7 +646,7 @@ export const whatsappCrmService = {
 
     let apiMessagesThisMonth = 0;
     let receivedMessagesThisMonth = 0;
-    for (const row of (monthlyMessagesResult.data ?? []) as MessageRow[]) {
+    for (const row of includeUsage ? monthlyMessagesResult.data ?? [] : []) {
       if (messageDirection(row) === "inbound") { receivedMessagesThisMonth += 1; continue; }
       if (payloadRecord(row.payload).source === "business_app") continue;
       apiMessagesThisMonth += 1;
@@ -642,24 +661,10 @@ export const whatsappCrmService = {
       conversationsDirect: conversations.filter((conversation) => conversation.acquisitionSource === "direct").length,
     };
 
-    const defaultConversation = branchConnectionStatus
-      ? conversations.find((conversation) => conversation.channel === "branch")
-      : conversations[0];
-    const selectedConversation = selectedConversationId
-      ? conversations.find((conversation) => conversation.id === selectedConversationId) ?? defaultConversation
-      : defaultConversation;
+    const selectedConversation = conversations.find((conversation) => conversation.id === selectedRaw?.id);
+    const selectedMessages = ((selectedMessagesResult.data ?? []) as MessageRow[]).map(mapMessage).reverse();
 
-    let selectedMessages: WhatsAppCrmMessage[] = [];
-    if (selectedConversation) {
-      const { data } = await admin
-        .from("whatsapp_messages")
-        .select("id,conversation_id,message_id,from_phone,contact_name,message_type,message_text,payload,whatsapp_timestamp,received_at")
-        .eq("conversation_id", selectedConversation.id)
-        .order("received_at", { ascending: false })
-        .limit(120);
-      selectedMessages = ((data ?? []) as MessageRow[]).map(mapMessage).reverse();
-    }
-
+    console.log("whatsapp_inbox_timing", JSON.stringify({ includeUsage, durationMs: Math.round(performance.now() - started), conversations: conversations.length, messages: selectedMessages.length, monthlyRows: monthlyMessagesResult.data?.length ?? 0 }));
     return {
       conversations,
       selectedConversation,

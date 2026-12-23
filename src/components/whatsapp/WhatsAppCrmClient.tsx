@@ -25,7 +25,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -42,6 +42,7 @@ import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/Button";
 import { Input, Select, Textarea } from "@/components/ui/Input";
 import { cn } from "@/lib/utils/cn";
+import { useRealtimeBroadcast } from "@/lib/client/use-realtime-broadcast";
 import { whatsappUsageNotice } from "@/lib/whatsapp-usage-alert";
 import type { Restaurant } from "@/types/restaurant.types";
 import type { WhatsAppCrmBotSettings, WhatsAppCrmConversation, WhatsAppCrmMessage, WhatsAppCrmWorkspace } from "@/types/whatsapp-crm.types";
@@ -273,7 +274,10 @@ export function WhatsAppCrmClient({ canViewUsage, restaurant, workspace, feedbac
   const mobileChatOpen = searchParams.has("conversation");
   const hasBranch = Boolean(workspace.branchConnectionStatus);
   const hasPrevious = workspace.conversations.some((c) => c.channel === "platform");
-  const usageNotice = canViewUsage ? whatsappUsageNotice(workspace.usage) : null;
+  const [usageResult, setUsageResult] = useState<{ restaurantId: string; value: WhatsAppCrmWorkspace["usage"] } | null>(null);
+  const usage = usageResult?.restaurantId === restaurant.id && canViewUsage ? usageResult.value : null;
+  const [usageError, setUsageError] = useState(false);
+  const usageNotice = canViewUsage && usage ? whatsappUsageNotice(usage) : null;
   const connectionLabel = workspace.branchConnectionStatus
     ? { connected: "Conectado", pending: "Enlace incompleto", disconnected: "Desconectado", needs_reconnect: "Reconectar" }[workspace.branchConnectionStatus]
     : workspace.whatsappConfigured ? "Canal central sin verificar" : "Sin conectar";
@@ -288,12 +292,55 @@ export function WhatsAppCrmClient({ canViewUsage, restaurant, workspace, feedbac
     });
   }, [query, tab, hasBranch, workspace.conversations]);
 
-  useEffect(() => {
-    const refresh = () => { if (document.visibilityState === "visible") router.refresh(); };
-    const interval = window.setInterval(refresh, 15000);
-    window.addEventListener("focus", refresh);
-    return () => { window.clearInterval(interval); window.removeEventListener("focus", refresh); };
+  const [refreshPending, startRefresh] = useTransition();
+  const inFlight = useRef(false);
+  const queued = useRef(false);
+  const refresh = useCallback(() => {
+    if (document.visibilityState !== "visible") return;
+    if (inFlight.current) { queued.current = true; return; }
+    inFlight.current = true;
+    startRefresh(() => router.refresh());
   }, [router]);
+  useEffect(() => {
+    if (refreshPending) return;
+    inFlight.current = false;
+    if (queued.current) {
+      queued.current = false;
+      refresh();
+    }
+  }, [refreshPending, refresh]);
+  useRealtimeBroadcast({
+    topic: `whatsapp-crm:${restaurant.id}`, privateChannel: true,
+    fallbackIntervalMs: 15000, onChange: refresh,
+  });
+  useEffect(() => {
+    const interval = window.setInterval(refresh, 120000);
+    return () => window.clearInterval(interval);
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!canViewUsage) return;
+    let active = true;
+    let loading = false;
+    const controller = new AbortController();
+    const sync = async () => {
+      if (loading || document.visibilityState !== "visible") return;
+      loading = true;
+      try {
+        const response = await fetch(`/api/admin/whatsapp/usage?restaurantId=${encodeURIComponent(restaurant.id)}`, { signal: controller.signal, cache: "no-store" });
+        if (!response.ok) throw new Error("usage_unavailable");
+        const value: WhatsAppCrmWorkspace["usage"] = await response.json();
+        if (active) { setUsageResult({ restaurantId: restaurant.id, value }); setUsageError(false); }
+      } catch {
+        if (active) setUsageError(true);
+      } finally {
+        loading = false;
+      }
+    };
+    void sync();
+    const interval = window.setInterval(() => void sync(), 60000);
+    return () => { active = false; controller.abort(); window.clearInterval(interval); };
+  }, [canViewUsage, restaurant.id]);
 
   const latestMessage = workspace.messages.at(-1)?.id;
   useEffect(() => {
@@ -326,7 +373,7 @@ export function WhatsAppCrmClient({ canViewUsage, restaurant, workspace, feedbac
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        <button aria-label="Actualizar conversaciones" className="grid h-10 w-10 place-items-center rounded-xl text-[var(--muted)] hover:bg-[var(--primary-light)]" onClick={() => router.refresh()} title="Actualizar" type="button"><RefreshCw className="h-4 w-4" /></button>
+        <button aria-label="Actualizar conversaciones" className="grid h-10 w-10 place-items-center rounded-xl text-[var(--muted)] hover:bg-[var(--primary-light)]" onClick={refresh} title="Actualizar" type="button"><RefreshCw className="h-4 w-4" /></button>
         {canViewUsage ? <>
           <button aria-label="Ver resumen de WhatsApp" className="inline-flex h-10 items-center gap-2 rounded-xl px-2.5 text-xs font-semibold text-[var(--muted)] hover:bg-[var(--primary-light)]" onClick={() => setDrawer("overview")} type="button"><BarChart3 className="h-4 w-4" /><span className="hidden sm:inline">Resumen</span></button>
           <button aria-label="Configurar bot de WhatsApp" className="inline-flex h-10 items-center gap-2 rounded-xl px-2.5 text-xs font-semibold text-[var(--muted)] hover:bg-[var(--primary-light)]" onClick={() => setBotSettingsOpen(true)} type="button"><Settings2 className="h-4 w-4" /><span className="hidden sm:inline">Bot</span></button>
@@ -391,7 +438,7 @@ export function WhatsAppCrmClient({ canViewUsage, restaurant, workspace, feedbac
     {drawer ? <InboxDrawer onClose={() => setDrawer(null)} title={drawer === "overview" ? "Resumen de WhatsApp" : "Contacto y respuestas"}>
       {drawer === "overview" ? <>
         <div className="grid grid-cols-2 gap-3"><UsageMetric label="Chats" value={String(workspace.stats.activeConversations)} /><UsageMetric label="Por responder" value={String(workspace.stats.needsReply)} /><UsageMetric label="Pedidos hoy" value={String(workspace.stats.whatsappOrders)} /><UsageMetric label="Ventas hoy" value={formatMoney(workspace.stats.todayRevenue)} /></div>
-        <UsagePanel usage={workspace.usage} />
+        {usage ? <UsagePanel usage={usage} /> : <p role="status" className="text-xs text-[var(--muted)]">{usageError ? "No se pudo cargar el consumo." : "Consultando consumo…"}</p>}
         <Link className={buttonClasses("secondary", "w-full text-sm")} href={`/admin/restaurantes/${restaurant.id}/configuracion?tab=whatsapp`}>Administrar conexión</Link>
       </> : <>
         {selected ? <section className="space-y-4">

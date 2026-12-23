@@ -20,13 +20,12 @@ export default async function WhatsAppCrmPage({
     notFound();
   }
 
-  const [workspace, profile] = await Promise.all([
-    whatsappCrmService.getWorkspace(restaurant.id, query.conversation),
-    authService.getCurrentProfile(),
-  ]);
+  const profile = await authService.getCurrentProfile();
   const membership = profile && profile.globalRole !== "superadmin"
     ? (await membershipService.listActiveRestaurantsForUser(profile.id)).find((item) => item.restaurantId === restaurant.id)
     : undefined;
+  if (!profile || (profile.globalRole !== "superadmin" && !membership)) notFound();
+  const workspace = await whatsappCrmService.getWorkspace(restaurant.id, query.conversation, { includeUsage: false });
   const canViewUsage = profile?.globalRole === "superadmin" || restaurant.ownerUserId === profile?.id || membership?.role === "restaurant_admin";
   const feedback = query.error ?? (query.sent ? "sent" : query.handoff ? "handoff" : query.released ? "released" : query.replySaved ? "replySaved" : query.replyDeleted ? "replyDeleted" : query.botSaved ? "botSaved" : "");
 

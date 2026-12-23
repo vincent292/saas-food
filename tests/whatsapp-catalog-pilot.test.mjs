@@ -4,7 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 import { PGlite } from "@electric-sql/pglite";
 import { catalogPilotKeyNames, catalogPilotLabels, catalogPilotModels } from "../supabase/functions/_shared/whatsapp-catalog-models.ts";
-import { catalogQuestionText, interpretCatalogQuestion, isCatalogPilotTester, pilotMessageText, pilotOrderText } from "../supabase/functions/_shared/whatsapp-catalog-pilot.ts";
+import { catalogQuestionText, interpretCatalogQuestion, isDirectCatalogMenuQuestion, isCatalogPilotTester, pilotMessageText, pilotOrderText } from "../supabase/functions/_shared/whatsapp-catalog-pilot.ts";
 
 const menuQuestion = "quiero ver el menú";
 const combinedQuestion = "mm y que pizzas tiene y que promoociones";
@@ -133,6 +133,9 @@ test("the webhook answers with the current restaurant's prices and explicit prom
     catalogPilotModels, catalogPilotKeyNames, catalogPilotLabels,
     isPilotRestaurantSender: (id, phone) => isCatalogPilotTester({ restaurantId, testerPhone }, id, phone),
     catalogQuestionText,
+    isDirectCatalogMenuQuestion,
+    recordStage: () => {},
+    channelContext: { getStore: () => undefined },
     pilotMessageText,
     interpretCatalogQuestion,
     getOpenDraft: async () => ({ checkout_step: "variant" }),
@@ -179,7 +182,9 @@ test("the webhook answers with the current restaurant's prices and explicit prom
     assert.equal(text, "No sé qué pedir todavía");
     assert.equal(model, "spark");
     assert.equal(key, apiKey);
-    assert.deepEqual(options, { history: previous, catalogOnly: false });
+    assert.deepEqual(options.history, previous);
+    assert.equal(options.catalogOnly, false);
+    assert.equal(typeof options.onTiming, "function");
     return { kind: "chat", reply: "¿Se te antoja algo liviano o algo más contundente?", source: "model" };
   };
   let sent = 0;
@@ -327,4 +332,27 @@ test("the database accepts only the three pilot models and pause, and only Super
   } finally {
     await db.close();
   }
+});
+
+test("unambiguous menu skips the provider and reports direct timing", async () => {
+  let calls = 0;
+  const events = [];
+  const result = await interpretCatalogQuestion("quiero ver el menú", "spark", "test", async () => {
+    calls++;
+    throw new Error("unexpected provider call");
+  }, { onTiming: event => events.push(event) });
+  assert.equal(calls, 0);
+  assert.equal(result.kind, "menu");
+  assert.equal(result.source, "direct");
+  assert.equal(events[0].outcome, "direct");
+  assert.equal(events[0].model, "spark");
+});
+
+test("provider failure keeps deterministic backup and records HTTP status", async () => {
+  const events = [];
+  const reply = await interpretCatalogQuestion("¿qué hamburguesas tienen?", "spark", "test",
+    async () => new Response(null, { status: 429 }), { onTiming: event => events.push(event) });
+  assert.equal(reply.source, "rules");
+  assert.equal(events[0].outcome, "http_error");
+  assert.equal(events[0].status, 429);
 });

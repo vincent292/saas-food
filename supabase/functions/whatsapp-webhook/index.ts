@@ -4,13 +4,19 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 // @ts-ignore -- Deno requires the .ts extension for local Edge Function imports.
 import { decryptWhatsAppToken } from '../_shared/whatsapp-credentials.ts';
 // @ts-ignore -- Deno requires the .ts extension for local Edge Function imports.
-import { catalogQuestionText, interpretCatalogQuestion, isCatalogPilotTester, pilotMessageText, pilotOrderText, type PilotTurn } from "../_shared/whatsapp-catalog-pilot.ts";
+import { catalogQuestionText, interpretCatalogQuestion, isDirectCatalogMenuQuestion, isCatalogPilotTester, pilotMessageText, pilotOrderText, type PilotTurn } from "../_shared/whatsapp-catalog-pilot.ts";
 // @ts-ignore -- Deno requires the .ts extension for local Edge Function imports.
 import { catalogPilotKeyNames, catalogPilotLabels, catalogPilotModels } from "../_shared/whatsapp-catalog-models.ts";
 
-type WhatsAppChannel = { key: string; restaurantId: string | null; phoneNumberId: string; token: string; freeEntryExpiresAt?: string };
+type MessageTrace = { id: string; started: number; dbCalls: number; dbMs: number; stages: Record<string, number>; accepted?: boolean; firstAcceptedMs?: number; model?: { model: string; durationMs: number; outcome: string; status?: number } };
+type WhatsAppChannel = { trace?: MessageTrace; key: string; restaurantId: string | null; phoneNumberId: string; token: string; freeEntryExpiresAt?: string };
 // Scoped to each asynchronous message, never mutable shared credentials.
 const channelContext = new AsyncLocalStorage<WhatsAppChannel>();
+function recordStage(name: string, started: number) {
+  const trace = channelContext.getStore()?.trace;
+  if (trace) trace.stages[name] = (trace.stages[name] ?? 0) + Math.round(performance.now() - started);
+}
+
 function branchRestaurantId() { return channelContext.getStore()?.restaurantId ?? null; }
 function currentSender() {
   const channel = channelContext.getStore();
@@ -544,6 +550,8 @@ async function receiveWhatsAppWebhook(request: Request) {
     return jsonResponse({ ok: true, saved: 0 });
   }
 
+  const batchStarted = performance.now();
+  const batchId = crypto.randomUUID();
   const supabase = createSupabaseAdminClient();
   // Resolve before deduplication: transient connection/secret errors must be
   // retried by Meta, not acknowledged as already processed messages.
@@ -552,6 +560,7 @@ async function receiveWhatsAppWebhook(request: Request) {
     const channel = await resolveInboundChannel(supabase, destination);
     if (channel && destination) channels.set(destination, channel);
   }
+  const channelsMs = Math.round(performance.now() - batchStarted);
   for (const entry of freeEntries) {
     const channel = channels.get(entry.phone_number_id);
     if (!channel) continue;
@@ -575,13 +584,19 @@ async function receiveWhatsAppWebhook(request: Request) {
   const insertedIds = new Set((insertedMessages ?? []).map((message: { message_id: string }) => message.message_id));
   const newRows = authorizedRows.filter((row) => insertedIds.has(row.message_id));
 
+  const batchMs = Math.round(performance.now() - batchStarted);
   for (const row of newRows) {
+    const trace: MessageTrace = { id: crypto.randomUUID(), started: performance.now(), dbCalls: 0, dbMs: 0, stages: {} };
     try {
       const channel = channels.get(row.to_phone_number_id!);
       if (channel) {
-        const freeEntryExpiresAt = row.payload.direction === "inbound"
-          ? await findMetaFreeEntryWindow(supabase, channel, row.from_phone) : undefined;
-        await channelContext.run({ ...channel, freeEntryExpiresAt }, () => handleIncomingWhatsAppMessage(supabase, row));
+        await channelContext.run({ ...channel, trace }, async () => {
+          const lookupStarted = performance.now();
+          const freeEntryExpiresAt = row.payload.direction === "inbound"
+            ? await findMetaFreeEntryWindow(supabase, channel, row.from_phone) : undefined;
+          recordStage("free_entry", lookupStarted);
+          await channelContext.run({ ...channel, trace, freeEntryExpiresAt }, () => handleIncomingWhatsAppMessage(supabase, row));
+        });
       }
     } catch (error) {
       console.error(
@@ -592,6 +607,13 @@ async function receiveWhatsAppWebhook(request: Request) {
           error: error instanceof Error ? error.message : "unknown",
         }),
       );
+    } finally {
+      console.log("whatsapp_timing", JSON.stringify({
+        id: trace.id, batchId, channelsMs, batchMs,
+        totalMs: Math.round(performance.now() - trace.started),
+        dbCalls: trace.dbCalls, dbMs: Math.round(trace.dbMs), stages: trace.stages,
+        accepted: trace.accepted ?? false, firstAcceptedMs: trace.firstAcceptedMs, model: trace.model,
+      }));
     }
   }
 
@@ -664,6 +686,19 @@ function createSupabaseAdminClient() {
   }
 
   return createClient(supabaseUrl, serviceRoleKey, {
+    global: {
+      fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+        const trace = channelContext.getStore()?.trace;
+        if (!trace) return fetch(input, init);
+        const started = performance.now();
+        trace.dbCalls++;
+        try {
+          return await fetch(input, init);
+        } finally {
+          trace.dbMs += performance.now() - started;
+        }
+      },
+    },
     auth: {
       autoRefreshToken: false,
       persistSession: false,
@@ -774,8 +809,15 @@ function extractMessageText(message: JsonObject) {
 }
 
 async function handleIncomingWhatsAppMessage(supabase: ReturnType<typeof createSupabaseAdminClient>, row: WhatsAppMessageRow) {
-  const { customer, conversation } = await ensureWhatsAppConversation(supabase, row);
+  const contextStarted = performance.now();
   const fixedRestaurantId = branchRestaurantId();
+  const [{ customer, conversation }, branchRestaurant] = await Promise.all([
+    ensureWhatsAppConversation(supabase, row),
+    fixedRestaurantId && row.payload.direction !== "outbound"
+      ? findRestaurantById(supabase, fixedRestaurantId) : Promise.resolve(null),
+  ]);
+  recordStage("conversation", contextStarted);
+  const permissionsStarted = performance.now();
   // Business App echoes are outbound human messages, never bot commands.
   if (row.payload.direction === 'outbound') {
     await supabase.from('whatsapp_conversations').update({ state: 'handoff', last_intent: 'business_app_reply' }).eq('id', conversation.id);
@@ -783,10 +825,10 @@ async function handleIncomingWhatsAppMessage(supabase: ReturnType<typeof createS
   }
   if (fixedRestaurantId && conversation.state === 'handoff') return;
   if (fixedRestaurantId) {
-    const restaurant = await findRestaurantById(supabase, fixedRestaurantId);
-    if (!restaurant || await handoffIfBotDisabled(supabase, row, conversation, restaurant)) return;
+    if (!branchRestaurant || await handoffIfBotDisabled(supabase, row, conversation, branchRestaurant)) return;
   }
   const platformSettings = await getPlatformWhatsAppSettings(supabase);
+  recordStage("permissions", permissionsStarted);
   const command = extractCommand(row);
   const normalized = normalizeForMatch(command.text);
 
@@ -800,9 +842,11 @@ async function handleIncomingWhatsAppMessage(supabase: ReturnType<typeof createS
     return;
   }
 
-  if (await expireStaleOpenDraftIfNeeded(supabase, row, conversation, platformSettings)) {
-    return;
-  }
+  const draftStarted = performance.now();
+  const initialDraft = await getOpenDraft(supabase, conversation.id);
+  const expiredDraft = await expireStaleOpenDraftIfNeeded(supabase, row, conversation, platformSettings, initialDraft);
+  recordStage("draft", draftStarted);
+  if (expiredDraft) return;
 
   if (command.kind === "restaurant_select" && command.value) {
     const restaurant = await findRestaurantById(supabase, command.value);
@@ -1156,7 +1200,7 @@ async function handleIncomingWhatsAppMessage(supabase: ReturnType<typeof createS
     command.kind === "text" &&
     fixedRestaurantId &&
     conversation.restaurant_id === fixedRestaurantId &&
-    await answerPilotMessage(supabase, row, conversation, fixedRestaurantId, command.text)
+    await answerPilotMessage(supabase, row, conversation, fixedRestaurantId, command.text, initialDraft)
   ) {
     return;
   }
@@ -1172,7 +1216,7 @@ async function handleIncomingWhatsAppMessage(supabase: ReturnType<typeof createS
     const draft = conversation.state === "drafting_order" ? await getOpenDraft(supabase, conversation.id) : null;
     const canSearchProduct = !draft || (!draft.pending_item && draft.checkout_step === "catalog");
     if (canSearchProduct) {
-      const restaurant = await findRestaurantById(supabase, conversation.restaurant_id);
+      const restaurant = conversation.restaurant_id === fixedRestaurantId ? branchRestaurant : await findRestaurantById(supabase, conversation.restaurant_id);
       if (restaurant && (await tryBeginProductFromText(supabase, row, conversation, customer, restaurant, command.text))) {
         return;
       }
@@ -1209,7 +1253,7 @@ async function handleIncomingWhatsAppMessage(supabase: ReturnType<typeof createS
   }
 
   if (conversation.restaurant_id && (isMenuIntent(normalized) || isOrderIntent(normalized) || isGreetingIntent(normalized))) {
-    const restaurant = await findRestaurantById(supabase, conversation.restaurant_id);
+    const restaurant = conversation.restaurant_id === fixedRestaurantId ? branchRestaurant : await findRestaurantById(supabase, conversation.restaurant_id);
     if (restaurant) {
       if (isOrderIntent(normalized)) {
         await ensureOpenDraft(supabase, conversation, customer, restaurant.id);
@@ -1229,7 +1273,8 @@ async function handleIncomingWhatsAppMessage(supabase: ReturnType<typeof createS
     return;
   }
 
-  const fallbackRestaurant = conversation.restaurant_id ? await findRestaurantById(supabase, conversation.restaurant_id) : null;
+  const fallbackRestaurant = conversation.restaurant_id === fixedRestaurantId ? branchRestaurant
+    : conversation.restaurant_id ? await findRestaurantById(supabase, conversation.restaurant_id) : null;
   const fallbackSettings = await getWhatsAppBotSettings(supabase, fallbackRestaurant?.id ?? null);
   await updateConversationState(supabase, conversation.id, "idle", "fallback", row.message_id);
   await sendWhatsAppInteractiveButtons({
@@ -1245,30 +1290,32 @@ async function handleIncomingWhatsAppMessage(supabase: ReturnType<typeof createS
 
 async function ensureWhatsAppConversation(supabase: ReturnType<typeof createSupabaseAdminClient>, row: WhatsAppMessageRow) {
   const now = new Date().toISOString();
-  const { data: customer, error: customerError } = await supabase
-    .from("whatsapp_customers")
-    .upsert(
-      {
-        phone: row.from_phone,
-        display_name: row.contact_name,
-        last_seen_at: now,
-      },
-      { onConflict: "phone" },
-    )
-    .select("id,phone")
-    .single();
-
+  const [customerResult, conversationResult] = await Promise.all([
+    supabase
+      .from("whatsapp_customers")
+      .upsert(
+        {
+          phone: row.from_phone,
+          display_name: row.contact_name,
+          last_seen_at: now,
+        },
+        { onConflict: "phone" },
+      )
+      .select("id,phone")
+      .single(),
+    supabase
+      .from("whatsapp_conversations")
+      .select("id,customer_id,from_phone,restaurant_id,state,last_intent")
+      .eq("from_phone", row.from_phone)
+      .eq('channel_key', currentSender().key)
+      .maybeSingle(),
+  ]);
+  const { data: customer, error: customerError } = customerResult;
+  const { data: existingConversation, error: readError } = conversationResult;
   if (customerError || !customer) {
     console.error("Could not upsert WhatsApp customer", customerError);
     throw new Error("whatsapp_customer_failed");
   }
-
-  const { data: existingConversation, error: readError } = await supabase
-    .from("whatsapp_conversations")
-    .select("id,customer_id,from_phone,restaurant_id,state,last_intent")
-    .eq("from_phone", row.from_phone)
-    .eq('channel_key', currentSender().key)
-    .maybeSingle();
 
   if (readError) {
     console.error("Could not read WhatsApp conversation", readError);
@@ -1548,6 +1595,7 @@ async function answerPilotMessage(
   conversation: WhatsAppConversationRow,
   restaurantId: string,
   input: string,
+  checkedDraft?: WhatsAppOrderDraftRow | null,
 ) {
   if (!isPilotRestaurantSender(restaurantId, row.from_phone)) return false;
   if (!["idle", "browsing_menu", "drafting_order"].includes(conversation.state)) return false;
@@ -1555,7 +1603,7 @@ async function answerPilotMessage(
   const question = catalogOnly ? catalogQuestionText(input) : pilotMessageText(input);
   if (!question) return false;
   if (catalogOnly) {
-    const draft = await getOpenDraft(supabase, conversation.id);
+    const draft = checkedDraft === undefined ? await getOpenDraft(supabase, conversation.id) : checkedDraft;
     if (draft && !["catalog", "variant", "option", "quantity"].includes(draft.checkout_step)) return false;
   }
 
@@ -1563,8 +1611,16 @@ async function answerPilotMessage(
   const model = catalogPilotModels.find((option) => option === data?.catalog_pilot_model);
   if (!model || model === "off") return false;
   const apiKey = Deno.env.get(catalogPilotKeyNames[model])?.trim();
-  const history = apiKey && !catalogOnly ? await recentPilotTurns(supabase, row, conversation) : [];
-  const intent = await interpretCatalogQuestion(question, model, apiKey, fetch, { history, catalogOnly });
+  const historyStarted = performance.now();
+  const history = apiKey && !catalogOnly && !isDirectCatalogMenuQuestion(question) ? await recentPilotTurns(supabase, row, conversation) : [];
+  recordStage("history", historyStarted);
+  const intent = await interpretCatalogQuestion(question, model, apiKey, fetch, {
+    history, catalogOnly,
+    onTiming: (timing) => {
+      const trace = channelContext.getStore()?.trace;
+      if (trace) trace.model = timing;
+    },
+  });
   if (!intent) return false;
   const modelLabel = catalogPilotLabels[model];
   if (intent.kind === "chat") {
@@ -1575,10 +1631,12 @@ async function answerPilotMessage(
     });
     return true;
   }
+  const catalogStarted = performance.now();
   const [products, categories] = await Promise.all([
     listProducts(supabase, restaurantId),
     listCategories(supabase, restaurantId),
   ]);
+  recordStage("catalog", catalogStarted);
   const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
   const notes: string[] = [];
   const sections: WhatsAppListSection[] = [];
@@ -1609,7 +1667,7 @@ async function answerPilotMessage(
   }
   if (!sections.length && !notes.length) return false;
 
-  const source = intent.source === "model" ? modelLabel : `Reglas de respaldo · ${modelLabel} ${apiKey ? "sin respuesta utilizable" : "sin clave"}`;
+  const source = intent.source === "model" ? modelLabel : intent.source === "direct" ? "Reglas directas" : `Reglas de respaldo · ${modelLabel} ${apiKey ? "sin respuesta utilizable" : "sin clave"}`;
   const marker = `Modo prueba · ${source}`;
   if (sections.length) {
     const buttonText = sections.length === 1 && sections[0].title === "Promociones vigentes" ? "Ver promociones" : "Ver opciones";
@@ -2565,8 +2623,8 @@ async function expireStaleOpenDraftIfNeeded(
   row: WhatsAppMessageRow,
   conversation: WhatsAppConversationRow,
   platformSettings: PlatformWhatsAppSettings,
+  draft: WhatsAppOrderDraftRow | null,
 ) {
-  const draft = await getOpenDraft(supabase, conversation.id);
   if (!draft || !isOpenDraftExpired(draft, platformSettings)) {
     return false;
   }
@@ -6408,6 +6466,7 @@ export async function sendWhatsAppTextMessage({
   if (phoneNumberId && phoneNumberId !== sender.phoneNumberId) throw new Error("whatsapp_sender_mismatch");
   phoneNumberId = sender.phoneNumberId;
 
+  const metaStarted = performance.now();
   const response = await fetch(`https://graph.facebook.com/${GRAPH_API_VERSION}/${phoneNumberId}/messages`, {
     method: "POST",
     headers: {
@@ -6425,6 +6484,12 @@ export async function sendWhatsAppTextMessage({
     }),
   });
 
+  recordStage("meta_send", metaStarted);
+  const trace = channelContext.getStore()?.trace;
+  if (trace && response.ok) {
+    trace.accepted = true;
+    trace.firstAcceptedMs ??= Math.round(performance.now() - trace.started);
+  }
   const result = await response.json().catch(() => null);
 
   if (!response.ok) {
@@ -6432,6 +6497,7 @@ export async function sendWhatsAppTextMessage({
     throw new Error("whatsapp_send_failed");
   }
 
+  const persistStarted = performance.now();
   await rememberOutboundWhatsAppMessage({
     to,
     phoneNumberId,
@@ -6450,6 +6516,7 @@ export async function sendWhatsAppTextMessage({
     result,
   });
 
+  recordStage("persist_outbound", persistStarted);
   return result;
 }
 
@@ -6562,6 +6629,7 @@ async function sendWhatsAppListMessage(options: {
 async function sendMetaWhatsAppMessage(body: JsonObject, source = "bot") {
   const { token, phoneNumberId } = currentSender();
 
+  const metaStarted = performance.now();
   const response = await fetch(`https://graph.facebook.com/${GRAPH_API_VERSION}/${phoneNumberId}/messages`, {
     method: "POST",
     headers: {
@@ -6571,6 +6639,12 @@ async function sendMetaWhatsAppMessage(body: JsonObject, source = "bot") {
     body: JSON.stringify(body),
   });
 
+  recordStage("meta_send", metaStarted);
+  const trace = channelContext.getStore()?.trace;
+  if (trace && response.ok) {
+    trace.accepted = true;
+    trace.firstAcceptedMs ??= Math.round(performance.now() - trace.started);
+  }
   const result = await response.json().catch(() => null);
 
   if (!response.ok) {
@@ -6578,6 +6652,7 @@ async function sendMetaWhatsAppMessage(body: JsonObject, source = "bot") {
     throw new Error("whatsapp_send_failed");
   }
 
+  const persistStarted = performance.now();
   await rememberOutboundWhatsAppMessage({
     to: stringValue(body.to) ?? "",
     phoneNumberId,
@@ -6588,6 +6663,7 @@ async function sendMetaWhatsAppMessage(body: JsonObject, source = "bot") {
     result,
   });
 
+  recordStage("persist_outbound", persistStarted);
   return result;
 }
 

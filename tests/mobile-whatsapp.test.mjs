@@ -57,7 +57,8 @@ test('mobile cashier receives the connected inbox without owner settings or bill
   assert.equal(data.quickReplies[0].internal, undefined);
   assert.equal(data.usage, undefined);
   assert.equal(data.botSettings, undefined);
-  assert.deepEqual(f.calls[0], ['read', branch, conversation]);
+  assert.deepEqual(f.calls[0].slice(0, 3), ['read', branch, conversation]);
+  assert.equal(f.calls[0][3].includeUsage, false);
 });
 
 test('mobile inbox rejects anonymous sessions, other branches and unsupported roles before reading data', async () => {

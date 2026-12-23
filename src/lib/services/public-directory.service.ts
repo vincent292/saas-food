@@ -25,6 +25,14 @@ type ProductRow = {
   name: string;
   description: string | null;
   price: number;
+  compare_at_price?: number | null;
+  product_kind?: "standard" | "promotion" | "lunch" | null;
+  is_featured?: boolean | null;
+  available_from?: string | null;
+  available_until?: string | null;
+  available_days?: number[] | null;
+  available_start_time?: string | null;
+  available_end_time?: string | null;
   image_url: string | null;
   is_available: boolean;
   order_count: number | null;
@@ -84,7 +92,28 @@ export type PublicDishCard = {
   description: string;
   imageUrl: string;
   price: number;
+  compareAtPrice?: number;
+  productKind?: "standard" | "promotion" | "lunch";
+  categoryName?: string;
   orderCount: number;
+};
+
+export type PublicPromoBanner = {
+  id: string;
+  restaurantId: string;
+  restaurantName: string;
+  restaurantSlug: string;
+  restaurantLogoUrl: string;
+  restaurantCity: string;
+  title: string;
+  subtitle: string;
+  imageUrl: string;
+  price?: number;
+  compareAtPrice?: number;
+  discountPercent?: number;
+  badge: string;
+  source: "owner_promotion" | "owner_announcement" | "featured_combo";
+  href: string;
 };
 
 export type PublicCategoryCard = {
@@ -114,6 +143,8 @@ export type PublicDirectory = {
   mostOrderedRestaurants: PublicRestaurantCard[];
   mostOrderedDishes: PublicDishCard[];
   dishSuggestions: PublicDishCard[];
+  dailyPromos: PublicPromoBanner[];
+  hasActiveOwnerPromos: boolean;
 };
 
 function daysAgoIso(days: number) {
@@ -138,6 +169,65 @@ function imageUrl(value?: string | null) {
   return value && (value.startsWith("http") || value.startsWith("/")) ? value : "";
 }
 
+function isRealDisplayImage(value?: string | null) {
+  const clean = imageUrl(value);
+  if (!clean) return false;
+  const lowered = clean.toLowerCase();
+  return !lowered.includes("defalut") && !lowered.includes("imagendefault") && !lowered.includes("default");
+}
+
+function getBoliviaNowParts(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/La_Paz",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+
+  const weekdayStr = parts.find((part) => part.type === "weekday")?.value ?? "Mon";
+  const hourRaw = Number(parts.find((part) => part.type === "hour")?.value ?? "12");
+  const minute = Number(parts.find((part) => part.type === "minute")?.value ?? "0");
+  const hour = hourRaw === 24 ? 0 : hourRaw;
+  const weekdayMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+  return {
+    dayOfWeek: weekdayMap[weekdayStr] ?? 1,
+    timeHHMM: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
+    timestamp: now.getTime(),
+  };
+}
+
+function isProductActiveInSchedule(product: ProductRow, nowParts: ReturnType<typeof getBoliviaNowParts>) {
+  if (product.available_from) {
+    const fromMs = Date.parse(product.available_from);
+    if (!Number.isNaN(fromMs) && nowParts.timestamp < fromMs) return false;
+  }
+  if (product.available_until) {
+    const untilMs = Date.parse(product.available_until);
+    if (!Number.isNaN(untilMs) && nowParts.timestamp > untilMs) return false;
+  }
+  if (Array.isArray(product.available_days) && product.available_days.length > 0) {
+    if (!product.available_days.includes(nowParts.dayOfWeek)) return false;
+  }
+  const start = product.available_start_time?.slice(0, 5);
+  const end = product.available_end_time?.slice(0, 5);
+  if (start && nowParts.timeHHMM < start) return false;
+  if (end && nowParts.timeHHMM > end) return false;
+  return true;
+}
+
+const CATEGORY_MATCH_ALIASES: Record<string, string[]> = {
+  pizzas: ["pizza"],
+  pollo_frito: ["pollo", "broaster", "alita", "wing", "boneless"],
+  hamburguesas: ["hamburg", "burger"],
+  comida_casera: ["almuerzo", "casera", "menu", "sopa", "plato", "criolla"],
+  cafeteria: ["cafe", "coffee", "postre", "torta", "pastel", "saltena"],
+  bebidas: ["bebida", "refresco", "jugo", "gaseosa", "agua", "coca", "sprite", "trago"],
+  helados_postres: ["helado", "postre", "dulce", "torta"],
+  sandwiches_combos: ["combo", "sandwich", "familiar", "junte"],
+};
+
 const directoryCache = new Map<string, DirectoryCacheEntry>();
 const DIRECTORY_CACHE_TTL_MS = 15_000;
 
@@ -161,7 +251,7 @@ function directoryCacheKey({
 }
 
 function emptyDirectory(): PublicDirectory {
-  return { restaurants: [], categories: [], businessTypes: [], locations: [], businessTypeCards: [], categoryCards: [], mostVisited: [], mostOrderedRestaurants: [], mostOrderedDishes: [], dishSuggestions: [] };
+  return { restaurants: [], categories: [], businessTypes: [], locations: [], businessTypeCards: [], categoryCards: [], mostVisited: [], mostOrderedRestaurants: [], mostOrderedDishes: [], dishSuggestions: [], dailyPromos: [], hasActiveOwnerPromos: false };
 }
 
 function countByRestaurant<T extends { restaurant_id: string }>(rows: T[]) {
@@ -223,7 +313,7 @@ export const publicDirectoryService = {
     const now = new Date().toISOString();
     const [{ data: categoryRows }, { data: productRows }, { data: orderRows }, { data: visitRows }, { data: announcementRows }] = await Promise.all([
       supabase.from("categories").select("id,restaurant_id,name,is_active").in("restaurant_id", restaurantIds).eq("is_active", true),
-      supabase.from("products").select("id,restaurant_id,category_id,name,description,price,image_url,is_available,order_count").in("restaurant_id", restaurantIds).eq("is_available", true),
+      supabase.from("products").select("id,restaurant_id,category_id,name,description,price,compare_at_price,product_kind,is_featured,available_from,available_until,available_days,available_start_time,available_end_time,image_url,is_available,order_count").in("restaurant_id", restaurantIds).eq("is_available", true),
       supabase.from("orders").select("restaurant_id,created_at").in("restaurant_id", restaurantIds).gte("created_at", since30d),
       supabase.from("restaurant_public_visits").select("restaurant_id,visited_at").in("restaurant_id", restaurantIds).gte("visited_at", since7d),
       supabase
@@ -238,7 +328,9 @@ export const publicDirectoryService = {
     ]);
 
     const categories = (categoryRows ?? []) as CategoryRow[];
-    const products = (productRows ?? []) as ProductRow[];
+    const nowParts = getBoliviaNowParts();
+    const rawProducts = (productRows ?? []) as ProductRow[];
+    const products = rawProducts.filter((product) => isProductActiveInSchedule(product, nowParts));
     const orders = (orderRows ?? []) as OrderRow[];
     const visits = (visitRows ?? []) as VisitRow[];
     const announcements = (announcementRows ?? []) as AnnouncementRow[];
@@ -300,23 +392,45 @@ export const publicDirectoryService = {
       };
     });
 
+    const restaurantIdsWithActivePromo = new Set<string>();
+    for (const product of products) {
+      const catName = normalize(categoryById.get(product.category_id ?? "") ?? "");
+      const hasDiscount = typeof product.compare_at_price === "number" && Number(product.compare_at_price) > Number(product.price);
+      if (product.product_kind === "promotion" || hasDiscount || catName.includes("promo")) {
+        restaurantIdsWithActivePromo.add(product.restaurant_id);
+      }
+    }
+    for (const announcement of announcements) {
+      if (announcement.type === "announcement") {
+        restaurantIdsWithActivePromo.add(announcement.restaurant_id);
+      }
+    }
+
     const searchNeedle = normalize(search);
     const categoryNeedle = normalize(category);
     const cityNeedle = normalize(city);
     const businessTypeNeedle = normalize(businessType);
+    const categoryAliases = CATEGORY_MATCH_ALIASES[categoryNeedle] ?? [];
     const filteredRestaurants = cards.filter((card) => {
+      const restaurantProducts = productsByRestaurant.get(card.restaurant.id) ?? [];
       const matchesSearch =
         !searchNeedle ||
         normalize(card.restaurant.name).includes(searchNeedle) ||
         normalize(card.restaurant.city).includes(searchNeedle) ||
         normalize(restaurantBusinessTypeLabel(card.restaurant.businessType)).includes(searchNeedle) ||
         normalize(card.primaryCategoryLabel).includes(searchNeedle) ||
-        card.categories.some((item) => normalize(item).includes(searchNeedle));
+        card.categories.some((item) => normalize(item).includes(searchNeedle)) ||
+        restaurantProducts.some((item) => normalize(item.name).includes(searchNeedle));
       const matchesCategory =
         !categoryNeedle ||
+        (categoryNeedle === "promos" && restaurantIdsWithActivePromo.has(card.restaurant.id)) ||
         normalize(card.primaryCategory) === categoryNeedle ||
         normalize(card.primaryCategoryLabel) === categoryNeedle ||
-        card.categories.some((item) => normalize(item) === categoryNeedle);
+        card.categories.some((item) => normalize(item) === categoryNeedle) ||
+        (categoryAliases.length > 0 &&
+          (categoryAliases.some((alias) => normalize(card.primaryCategoryLabel).includes(alias)) ||
+            card.categories.some((item) => categoryAliases.some((alias) => normalize(item).includes(alias))) ||
+            restaurantProducts.some((item) => categoryAliases.some((alias) => normalize(item.name).includes(alias)))));
       const matchesBusinessType =
         !businessTypeNeedle ||
         normalize(card.restaurant.businessType) === businessTypeNeedle ||
@@ -395,7 +509,7 @@ export const publicDirectoryService = {
     const dishSuggestions = [...suggestionProducts]
       .sort((left, right) => Number(right.order_count ?? 0) - Number(left.order_count ?? 0))
       .slice(0, 48)
-      .map((product) => {
+      .map((product): PublicDishCard | null => {
         const restaurant = restaurantById.get(product.restaurant_id);
         return restaurant
           ? {
@@ -407,12 +521,151 @@ export const publicDirectoryService = {
               description: product.description ?? "",
               imageUrl: product.image_url ?? "",
               price: Number(product.price),
+              compareAtPrice: product.compare_at_price != null ? Number(product.compare_at_price) : undefined,
+              productKind: product.product_kind ?? "standard",
+              categoryName: categoryById.get(product.category_id ?? "") ?? undefined,
               orderCount: Number(product.order_count ?? 0),
             }
           : null;
       })
       .filter((product): product is PublicDishCard => Boolean(product));
     const mostOrderedDishes = dishSuggestions.filter((product) => product.orderCount > 0).slice(0, 12);
+
+    // Build "Promos del día" carousel directly from owner-activated promotions & announcements
+    const openRestaurantIds = new Set(
+      filteredRestaurants.filter((card) => !card.isTemporarilyClosed).map((card) => card.restaurant.id),
+    );
+    const ownerPromoBanners: PublicPromoBanner[] = [];
+    const seenPromoIds = new Set<string>();
+
+    // 1. Owner-activated product promotions (product_kind = 'promotion' or compare_at_price > price)
+    const activePromoProducts = suggestionProducts
+      .filter((product) => {
+        if (!openRestaurantIds.has(product.restaurant_id)) return false;
+        const price = Number(product.price);
+        const compareAt = product.compare_at_price != null ? Number(product.compare_at_price) : 0;
+        return product.product_kind === "promotion" || (compareAt > price && price > 0);
+      })
+      .sort((left, right) => {
+        const leftHasImg = isRealDisplayImage(left.image_url) ? 1 : 0;
+        const rightHasImg = isRealDisplayImage(right.image_url) ? 1 : 0;
+        if (rightHasImg !== leftHasImg) return rightHasImg - leftHasImg;
+        return Number(right.order_count ?? 0) - Number(left.order_count ?? 0);
+      });
+
+    for (const product of activePromoProducts.slice(0, 8)) {
+      const restaurant = restaurantById.get(product.restaurant_id);
+      if (!restaurant) continue;
+      const price = Number(product.price);
+      const compareAt = product.compare_at_price != null && Number(product.compare_at_price) > price ? Number(product.compare_at_price) : undefined;
+      const discountPercent = compareAt ? Math.round(((compareAt - price) / compareAt) * 100) : undefined;
+      const bannerImage =
+        (isRealDisplayImage(product.image_url) ? imageUrl(product.image_url) : "") ||
+        (isRealDisplayImage(restaurant.bannerUrl) ? imageUrl(restaurant.bannerUrl) : "");
+
+      seenPromoIds.add(product.id);
+      ownerPromoBanners.push({
+        id: `promo-product-${product.id}`,
+        restaurantId: restaurant.id,
+        restaurantName: restaurant.name,
+        restaurantSlug: restaurant.slug,
+        restaurantLogoUrl: imageUrl(restaurant.logoUrl),
+        restaurantCity: restaurant.city,
+        title: product.name,
+        subtitle: product.description?.trim() || `Promo activa en ${restaurant.name}`,
+        imageUrl: bannerImage,
+        price,
+        compareAtPrice: compareAt,
+        discountPercent,
+        badge: discountPercent && discountPercent >= 5 ? `-${discountPercent}% OFF` : "Promo activa",
+        source: "owner_promotion",
+        href: `/r/${restaurant.slug}`,
+      });
+    }
+
+    // 2. Active restaurant announcements (type = 'announcement')
+    for (const announcement of announcements) {
+      if (announcement.type !== "announcement" || !openRestaurantIds.has(announcement.restaurant_id)) continue;
+      const restaurant = restaurantById.get(announcement.restaurant_id);
+      if (!restaurant) continue;
+      const bannerImage =
+        (isRealDisplayImage(announcement.image_url) ? imageUrl(announcement.image_url) : "") ||
+        (isRealDisplayImage(restaurant.bannerUrl) ? imageUrl(restaurant.bannerUrl) : "");
+
+      ownerPromoBanners.push({
+        id: `promo-ann-${announcement.restaurant_id}-${announcement.starts_at}`,
+        restaurantId: restaurant.id,
+        restaurantName: restaurant.name,
+        restaurantSlug: restaurant.slug,
+        restaurantLogoUrl: imageUrl(restaurant.logoUrl),
+        restaurantCity: restaurant.city,
+        title: announcement.title,
+        subtitle: announcement.body?.trim() || `Anuncio activo en ${restaurant.name}`,
+        imageUrl: bannerImage,
+        badge: "Novedad hoy",
+        source: "owner_announcement",
+        href: `/r/${restaurant.slug}`,
+      });
+    }
+
+    const hasActiveOwnerPromos = ownerPromoBanners.length > 0;
+    const dailyPromos: PublicPromoBanner[] = [...ownerPromoBanners];
+
+    // 3. Smart fallback combos/featured items with real photos so the carousel is never bare when < 4 owner promos exist
+    if (dailyPromos.length < 4) {
+      const comboCandidates = suggestionProducts
+        .filter((product) => {
+          if (seenPromoIds.has(product.id) || !openRestaurantIds.has(product.restaurant_id)) return false;
+          if (Number(product.price) < 5) return false;
+          const catName = normalize(categoryById.get(product.category_id ?? "") ?? "");
+          const nameNorm = normalize(product.name);
+          const isComboLike = catName.includes("promo") || catName.includes("combo") || nameNorm.includes("combo") || nameNorm.includes("junte") || Boolean(product.is_featured);
+          return isRealDisplayImage(product.image_url) || isComboLike;
+        })
+        .sort((left, right) => {
+          const score = (item: ProductRow) => {
+            const catName = normalize(categoryById.get(item.category_id ?? "") ?? "");
+            let total = Number(item.order_count ?? 0);
+            if (isRealDisplayImage(item.image_url)) total += 50;
+            if (catName.includes("promo")) total += 40;
+            if (catName.includes("combo") || normalize(item.name).includes("combo")) total += 25;
+            if (item.is_featured) total += 20;
+            return total;
+          };
+          return score(right) - score(left);
+        });
+
+      const perRestaurantFallback = new Map<string, number>();
+      for (const product of comboCandidates) {
+        if (dailyPromos.length >= 6) break;
+        const restaurant = restaurantById.get(product.restaurant_id);
+        if (!restaurant) continue;
+        const count = perRestaurantFallback.get(restaurant.id) ?? 0;
+        if (count >= 2 && comboCandidates.length > 4) continue;
+        const catName = categoryById.get(product.category_id ?? "") ?? "";
+        const isPromoCategory = normalize(catName).includes("promo");
+        const bannerImage =
+          (isRealDisplayImage(product.image_url) ? imageUrl(product.image_url) : "") ||
+          (isRealDisplayImage(restaurant.bannerUrl) ? imageUrl(restaurant.bannerUrl) : "");
+
+        perRestaurantFallback.set(restaurant.id, count + 1);
+        dailyPromos.push({
+          id: `featured-${product.id}`,
+          restaurantId: restaurant.id,
+          restaurantName: restaurant.name,
+          restaurantSlug: restaurant.slug,
+          restaurantLogoUrl: imageUrl(restaurant.logoUrl),
+          restaurantCity: restaurant.city,
+          title: product.name,
+          subtitle: product.description?.trim() || `${catName || "Destacado"} en ${restaurant.name}`,
+          imageUrl: bannerImage,
+          price: Number(product.price),
+          badge: isPromoCategory ? "Promo del local" : "Destacado hoy",
+          source: isPromoCategory ? "owner_promotion" : "featured_combo",
+          href: `/r/${restaurant.slug}`,
+        });
+      }
+    }
 
     const directory = {
       restaurants: filteredRestaurants,
@@ -425,6 +678,8 @@ export const publicDirectoryService = {
       mostOrderedRestaurants: [...filteredRestaurants].sort((left, right) => right.orders30d - left.orders30d).slice(0, 6),
       mostOrderedDishes,
       dishSuggestions,
+      dailyPromos,
+      hasActiveOwnerPromos,
     };
 
     directoryCache.set(cacheKey, {

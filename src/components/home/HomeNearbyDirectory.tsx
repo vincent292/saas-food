@@ -51,7 +51,7 @@ type HomeLocationContextValue = {
 
 const HomeLocationContext = createContext<HomeLocationContextValue | null>(null);
 
-function useHomeLocation() {
+export function useHomeLocation() {
   const context = useContext(HomeLocationContext);
   if (!context) {
     throw new Error("useHomeLocation must be used inside HomeLocationProvider");
@@ -494,12 +494,11 @@ export function HomeNearbyRestaurantSection({
         : "Negocios para pedir";
 
   return (
-    <section className="hidden space-y-4 lg:block" id="restaurantes">
-      <div className="flex items-end justify-between gap-4">
-        <SectionHeader eyebrow="Directorio" title={title} />
+    <section className="space-y-4" id="restaurantes">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <SectionHeader eyebrow="Locales activos" title={title} />
         <NearbyLocationButton />
       </div>
-      <NearbyLocationPanel scopedRestaurants={rankedDirectory} />
       {rankedDirectory.length ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {rankedDirectory.map((card) => (
@@ -507,13 +506,13 @@ export function HomeNearbyRestaurantSection({
           ))}
         </div>
       ) : (
-        <Card className="flex flex-col items-center justify-center gap-2 py-10 text-center">
-          <div className="grid h-10 w-10 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--color-surface)] text-[var(--primary)]">
-            <Store className="h-4 w-4" />
+        <Card className="flex flex-col items-center justify-center gap-2 rounded-[26px] border-[#EAE1DA] py-10 text-center">
+          <div className="grid h-12 w-12 place-items-center rounded-2xl bg-[#F8EFE8] text-[#12355B]">
+            <Store className="h-5 w-5" />
           </div>
-          <p className="text-sm font-semibold text-[var(--text)]">Sin negocios publicados en el directorio</p>
-          <p className="max-w-md text-xs leading-relaxed text-[var(--muted)]">
-            Prueba con otra búsqueda, rubro o categoría, o habilita la visibilidad pública desde el panel administrativo.
+          <p className="text-sm font-bold text-[#1F1B17]">Sin locales disponibles para este filtro</p>
+          <p className="max-w-md text-xs leading-relaxed text-[#6B645C]">
+            Prueba otra categoría, búsqueda o limpia los filtros para ver todos los locales abiertos.
           </p>
         </Card>
       )}
@@ -528,18 +527,18 @@ function NearbyLocationButton() {
   return (
     <button
       className={cn(
-        "inline-flex min-h-9 shrink-0 items-center justify-center gap-2 rounded-[var(--radius-control)] border px-3.5 text-xs font-medium shadow-[var(--shadow-card)] transition duration-150 active:scale-[0.98]",
+        "inline-flex min-h-9 shrink-0 items-center justify-center gap-2 rounded-full border px-3.5 text-xs font-bold shadow-2xs transition duration-150 active:scale-[0.98]",
         status === "detected"
-          ? "border-[var(--color-primary-100)] bg-[var(--primary-light)] text-[var(--primary)]"
-          : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface)]",
+          ? "border-[#12355B]/20 bg-[#EBF1FF] text-[#12355B]"
+          : "border-[#E4DBD2] bg-white text-[#1F1B17] hover:border-[#12355B]/40 hover:bg-[#F8EFE8]",
         disabled && "cursor-wait opacity-70",
       )}
       disabled={disabled}
       onClick={requestLocation}
       type="button"
     >
-      <LocateFixed className={cn("h-3.5 w-3.5 text-[var(--primary)]", disabled && "animate-pulse")} />
-      {disabled ? "Buscando…" : status === "detected" ? "Actualizar ubicación" : "Ordenar por cercanía"}
+      <LocateFixed className={cn("h-3.5 w-3.5 text-[#12355B]", disabled && "animate-pulse")} />
+      {disabled ? "Ubicando…" : status === "detected" ? "Actualizar ubicación" : "Cerca de mí"}
     </button>
   );
 }
@@ -588,8 +587,8 @@ function NearbyLocationPanel({ className, scopedRestaurants }: { className?: str
 function SectionHeader({ eyebrow, title }: { eyebrow: string; title: string }) {
   return (
     <div>
-      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">{eyebrow}</p>
-      <h2 className="mt-0.5 text-xl font-semibold tracking-[-0.02em] text-[var(--text)] sm:text-2xl">{title}</h2>
+      <p className="text-xs font-bold uppercase tracking-[0.1em] text-[#6B645C]">{eyebrow}</p>
+      <h2 className="mt-0.5 text-xl font-extrabold tracking-[-0.025em] text-[#1F1B17] sm:text-2xl">{title}</h2>
     </div>
   );
 }
@@ -681,79 +680,88 @@ function RestaurantCard({ card }: { card: NearbyRestaurantCard }) {
   return (
     <Link
       aria-label={`Ver ${businessCatalogLabelTitle(card.restaurant.businessType).toLowerCase()} de ${card.restaurant.name}`}
-      className="group flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-card)] transition duration-150 hover:-translate-y-px hover:border-[var(--color-border-strong)] hover:shadow-[var(--shadow-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+      className="group flex flex-col overflow-hidden rounded-[26px] border border-[#EAE1DA] bg-white shadow-[0_8px_24px_-14px_rgba(18,53,91,0.16)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-14px_rgba(18,53,91,0.24)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12355B]"
       href={publicRestaurantPath(card.restaurant.slug)}
     >
-      <div className="relative h-36 overflow-hidden bg-[#0B1F36]">
+      {/* Bright, clean food photography without heavy dark scrim */}
+      <div className="relative h-40 overflow-hidden bg-[#F4ECE4]">
         <Image
-          alt=""
-          aria-hidden="true"
-          className="object-cover transition duration-300 ease-out group-hover:scale-[1.03]"
+          alt={card.restaurant.name}
+          className="object-cover transition duration-500 ease-out group-hover:scale-[1.04]"
           fill
           sizes="(min-width: 1536px) 25vw, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
           src={imageSrc}
         />
-        <span className="absolute inset-0 bg-[linear-gradient(180deg,rgb(11_31_54_/_0.1)_0%,rgb(11_31_54_/_0.78)_100%)]" />
 
         <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
           {card.currentAnnouncement ? (
             <span
               className={cn(
-                "inline-flex max-w-[70%] items-center gap-1.5 truncate rounded-md px-2 py-0.5 text-xs font-medium backdrop-blur-sm",
-                card.isTemporarilyClosed ? "bg-[var(--color-warning-soft)] text-[var(--color-warning-strong)]" : "bg-black/45 text-white",
+                "inline-flex max-w-[70%] items-center gap-1.5 truncate rounded-full px-2.5 py-1 text-xs font-bold shadow-xs",
+                card.isTemporarilyClosed
+                  ? "bg-amber-100 text-amber-900"
+                  : "bg-[#C7F000] text-[#171E00]",
               )}
             >
               <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span className="truncate">{card.isTemporarilyClosed ? "Cerrado hoy" : card.currentAnnouncement.title}</span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500/20 px-2 py-0.5 text-xs font-medium text-emerald-100 backdrop-blur-sm">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-xs font-bold text-[#146C2E] shadow-xs backdrop-blur-xs">
+              <span className="h-2 w-2 rounded-full bg-[#1E7E34]" />
               Abierto
             </span>
           )}
           {typeof card.distanceKm === "number" ? (
-            <span className="rounded-md bg-black/45 px-2 py-0.5 text-xs font-medium tabular-nums text-white backdrop-blur-sm">
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-bold tabular-nums text-[#12355B] shadow-xs backdrop-blur-xs">
+              <MapPin className="h-3 w-3 text-[#12355B]" />
               {formatDistance(card.distanceKm)}
             </span>
           ) : null}
         </div>
+      </div>
 
-        <div className="absolute inset-x-3 bottom-3 flex items-center gap-2.5">
-          <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-white text-xs font-semibold text-[var(--primary)] shadow-xs">
+      <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+        <div className="flex items-start gap-3">
+          <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-2xl bg-[#F8EFE8] text-xs font-extrabold text-[#12355B] ring-1 ring-[#EAE1DA]">
             {isDisplayImage(card.restaurant.logoUrl) ? (
-              <Image alt="" aria-hidden="true" className="h-full w-full object-cover" height={40} src={card.restaurant.logoUrl} width={40} />
+              <Image alt="" aria-hidden="true" className="h-full w-full object-cover" height={44} src={card.restaurant.logoUrl} width={44} />
             ) : (
               <span aria-hidden="true">{initials(card.restaurant.name) || <Store className="h-4 w-4" />}</span>
             )}
           </span>
-          <div className="min-w-0">
-            <h3 className="truncate text-sm font-semibold leading-tight text-white">{card.restaurant.name}</h3>
-            <span className="mt-0.5 block truncate text-xs text-white/75">{locationLabel || card.restaurant.address}</span>
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-base font-extrabold leading-snug tracking-[-0.015em] text-[#1F1B17]">
+              {card.restaurant.name}
+            </h3>
+            <p className="mt-0.5 truncate text-xs font-medium text-[#6B645C]">
+              {locationLabel || card.restaurant.address}
+            </p>
           </div>
         </div>
-      </div>
 
-      <div className="flex flex-1 flex-col justify-between gap-3 p-3.5">
         {highlights.length ? (
           <div className="flex flex-wrap gap-1.5">
             {highlights.map((category) => (
-              <span className="rounded-md border border-[var(--border)] bg-[var(--color-surface)] px-2 py-0.5 text-xs font-medium text-[var(--color-secondary-text)]" key={category}>
+              <span
+                className="rounded-full bg-[#F8EFE8] px-2.5 py-0.5 text-[11px] font-bold text-[#4B4641]"
+                key={category}
+              >
                 {category}
               </span>
             ))}
           </div>
         ) : (
-          <p className="truncate text-xs text-[var(--muted)]">
+          <p className="truncate text-xs text-[#6B645C]">
             {card.popularProducts.length ? `Popular: ${card.popularProducts.slice(0, 2).join(", ")}` : "Catálogo listo para pedir"}
           </p>
         )}
 
-        <div className="flex items-center justify-between border-t border-[var(--border)] pt-2.5 text-xs">
-          <span className="font-medium text-[var(--muted)]">Ver catálogo</span>
-          <span className="inline-flex items-center gap-1 font-semibold text-[var(--primary)] transition group-hover:translate-x-0.5">
-            Abrir
-            <ArrowRight className="h-3.5 w-3.5" />
+        <div className="flex items-center justify-between border-t border-[#F2EAE3] pt-3 text-xs">
+          <span className="font-semibold text-[#6B645C]">Menú directo</span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#F2F6FA] px-3 py-1 font-bold text-[#12355B] transition group-hover:bg-[#12355B] group-hover:text-white">
+            Ver menú
+            <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
           </span>
         </div>
       </div>

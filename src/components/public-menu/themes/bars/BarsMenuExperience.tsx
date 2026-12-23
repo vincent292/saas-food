@@ -215,9 +215,7 @@ export function BarsMenuExperience({
   }, [externalAnnouncement, scenario]);
 
   const isClosedTemporarily = activeAnnouncement?.type === "closure";
-  const showAnnouncementBanner = Boolean(
-    activeAnnouncement && (activeAnnouncement.type === "closure" || dismissedAnnouncementId !== activeAnnouncement.id),
-  );
+  const showAnnouncementModal = Boolean(activeAnnouncement && dismissedAnnouncementId !== activeAnnouncement.id);
 
   const cartCount = useMemo(() => cart.reduce((acc, item) => acc + item.quantity, 0), [cart]);
   const cartTotal = useMemo(() => cart.reduce((acc, item) => acc + item.unitPrice * item.quantity, 0), [cart]);
@@ -405,10 +403,23 @@ export function BarsMenuExperience({
 
           <div className="relative flex shrink-0 items-center gap-2 sm:gap-2.5">
             {isClosedTemporarily ? (
-              <span className="hidden items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-200 md:inline-flex">
+              <button
+                className="hidden items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-200 transition hover:bg-amber-500/25 md:inline-flex"
+                onClick={() => setDismissedAnnouncementId(null)}
+                type="button"
+              >
                 <AlertCircle className="h-3.5 w-3.5 text-amber-400" />
                 Cerrado temporalmente
-              </span>
+              </button>
+            ) : activeAnnouncement ? (
+              <button
+                className="hidden items-center gap-1.5 rounded-full border border-[#EE8005]/40 bg-[#EE8005]/15 px-3 py-1.5 text-xs font-bold text-[#EE8005] transition hover:bg-[#EE8005]/25 md:inline-flex"
+                onClick={() => setDismissedAnnouncementId(null)}
+                type="button"
+              >
+                <Megaphone className="h-3.5 w-3.5" />
+                Ver anuncio
+              </button>
             ) : (
               <span className="hidden items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300 md:inline-flex">
                 <Clock3 className="h-3.5 w-3.5" />
@@ -506,80 +517,6 @@ export function BarsMenuExperience({
           </div>
         </div>
       </header>
-
-      {/* BARS-Themed Restaurant Announcement / Temporary Closure Banner */}
-      {showAnnouncementBanner && activeAnnouncement ? (
-        <div className="relative z-20 mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
-          <div
-            className={cn(
-              "flex flex-col gap-3 rounded-2xl border p-4 backdrop-blur-md sm:flex-row sm:items-center sm:justify-between",
-              activeAnnouncement.type === "closure"
-                ? "border-amber-500/45 bg-[#1B130D]/95 text-amber-50"
-                : "border-[#EE8005]/45 bg-[#171412]/95 text-white",
-            )}
-            role="status"
-          >
-            <div className="flex min-w-0 items-start gap-3">
-              <span
-                className={cn(
-                  "mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl",
-                  activeAnnouncement.type === "closure"
-                    ? "bg-amber-500/20 text-amber-400"
-                    : "bg-[#EE8005] text-black",
-                )}
-              >
-                {activeAnnouncement.type === "closure" ? (
-                  <AlertCircle className="h-4 w-4 stroke-[2.5]" />
-                ) : (
-                  <Megaphone className="h-4 w-4 stroke-[2.5]" />
-                )}
-              </span>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-black tracking-tight text-white">
-                    {activeAnnouncement.title}
-                  </p>
-                  {activeAnnouncement.scheduleLabel ? (
-                    <span
-                      className={cn(
-                        "rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider",
-                        activeAnnouncement.type === "closure"
-                          ? "bg-amber-500/20 text-amber-300"
-                          : "bg-[#EE8005]/20 text-[#EE8005]",
-                      )}
-                    >
-                      {activeAnnouncement.scheduleLabel}
-                    </span>
-                  ) : null}
-                </div>
-                <p className="mt-0.5 text-xs leading-relaxed text-white/75">{activeAnnouncement.body}</p>
-              </div>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
-              {activeAnnouncement.type === "announcement" && activePromos.length > 0 ? (
-                <a
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[#EE8005] px-4 text-xs font-black uppercase text-black transition hover:brightness-110"
-                  href="#promos"
-                >
-                  <Tag className="h-3.5 w-3.5 stroke-[2.5]" />
-                  Ver promos
-                </a>
-              ) : null}
-              {activeAnnouncement.type !== "closure" ? (
-                <button
-                  aria-label="Cerrar anuncio"
-                  className="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white/75 transition hover:bg-white/20 hover:text-white"
-                  onClick={() => setDismissedAnnouncementId(activeAnnouncement.id)}
-                  type="button"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      ) : null}
 
       {/* HERO SECTION — Proposal C Immersive Smokehouse + Blurred Portada + Floating Cutout Burger (SIN FONDO!) */}
       <section className="relative z-10 overflow-hidden border-b border-white/10" id="bars-top">
@@ -1342,6 +1279,114 @@ export function BarsMenuExperience({
               <ArrowRight className="h-4 w-4 stroke-[2.5]" />
             </span>
           </button>
+        </div>
+      ) : null}
+
+      {/* ENTRY ANNOUNCEMENT / CLOSURE MODAL — Appears on entry with BARS styling & image support */}
+      {showAnnouncementModal && activeAnnouncement ? (
+        <div
+          aria-modal="true"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          role="dialog"
+        >
+          <div
+            className={cn(
+              "relative w-full max-w-md overflow-hidden rounded-[30px] border bg-[#121214] text-white shadow-[0_28px_70px_rgba(0,0,0,0.9)]",
+              activeAnnouncement.type === "closure" ? "border-amber-500/45" : "border-[#EE8005]/45",
+            )}
+          >
+            <button
+              aria-label="Cerrar anuncio"
+              className="absolute right-3.5 top-3.5 z-20 grid h-9 w-9 place-items-center rounded-full bg-black/70 text-white ring-1 ring-white/20 transition hover:bg-[#EE8005] hover:text-black"
+              onClick={() => setDismissedAnnouncementId(activeAnnouncement.id)}
+              type="button"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            {activeAnnouncement.imageUrl ? (
+              <div className="relative flex h-52 w-full items-center justify-center overflow-hidden bg-[#0A0A0B]">
+                <div
+                  aria-hidden="true"
+                  className={cn(
+                    "pointer-events-none absolute inset-6 rounded-full blur-3xl",
+                    activeAnnouncement.type === "closure" ? "bg-amber-500/20" : "bg-[#EE8005]/30",
+                  )}
+                />
+                <Image
+                  alt={activeAnnouncement.title}
+                  className={cn(
+                    "relative z-10 h-full w-full",
+                    activeAnnouncement.imageUrl.includes("portada")
+                      ? "object-cover opacity-80"
+                      : "p-4 object-contain drop-shadow-[0_20px_28px_rgba(0,0,0,0.9)]",
+                  )}
+                  fill
+                  sizes="448px"
+                  src={activeAnnouncement.imageUrl}
+                />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#121214] to-transparent" />
+              </div>
+            ) : null}
+
+            <div className="space-y-4 p-6 pt-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-black uppercase tracking-wider",
+                    activeAnnouncement.type === "closure"
+                      ? "bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/35"
+                      : "bg-[#EE8005] text-black",
+                  )}
+                >
+                  {activeAnnouncement.type === "closure" ? (
+                    <AlertCircle className="h-3.5 w-3.5" />
+                  ) : (
+                    <Megaphone className="h-3.5 w-3.5" />
+                  )}
+                  {activeAnnouncement.type === "closure" ? "Aviso del local" : "Promo / Anuncio"}
+                </span>
+                {activeAnnouncement.scheduleLabel ? (
+                  <span className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[11px] font-bold text-white/75">
+                    {activeAnnouncement.scheduleLabel}
+                  </span>
+                ) : null}
+              </div>
+
+              <div>
+                <h3 className={cn(displayFontClass, "text-3xl font-black uppercase leading-none text-white sm:text-4xl")}>
+                  {activeAnnouncement.title}
+                </h3>
+                <p className="mt-2.5 text-sm leading-relaxed text-white/75">{activeAnnouncement.body}</p>
+              </div>
+
+              <div className="flex flex-col gap-2 pt-1">
+                {activeAnnouncement.type === "announcement" && activePromos.length > 0 ? (
+                  <a
+                    className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#EE8005] px-5 text-sm font-black uppercase tracking-wide text-black shadow-[0_10px_28px_-8px_rgba(238,128,5,0.8)] transition hover:brightness-110"
+                    href="#promos"
+                    onClick={() => setDismissedAnnouncementId(activeAnnouncement.id)}
+                  >
+                    <Tag className="h-4 w-4 stroke-[2.5]" />
+                    Ver promos ahora
+                  </a>
+                ) : null}
+
+                <button
+                  className={cn(
+                    "flex min-h-11 w-full items-center justify-center rounded-full px-5 text-xs font-black uppercase tracking-wide transition",
+                    activeAnnouncement.type === "closure"
+                      ? "bg-[#EE8005] text-black hover:brightness-110"
+                      : "border border-white/15 bg-white/[0.05] text-white/80 hover:border-white/30 hover:text-white",
+                  )}
+                  onClick={() => setDismissedAnnouncementId(activeAnnouncement.id)}
+                  type="button"
+                >
+                  {activeAnnouncement.type === "closure" ? "Entendido, ver la carta" : "Seguir al menú"}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       ) : null}
 

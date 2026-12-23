@@ -53,6 +53,7 @@ export type BarsAnnouncementItem = {
   type: "announcement" | "closure";
   title: string;
   body: string;
+  imageUrl?: string;
   scheduleLabel?: string;
 };
 
@@ -85,6 +86,7 @@ export const BARS_DEMO_ANNOUNCEMENTS: Record<"announcement" | "closure", BarsAnn
     type: "announcement",
     title: "Jueves de Combo BARS: 2× Cheese N'Bacon a Bs 69",
     body: "Válido hoy para pedidos en mesa QR, recojo y delivery hasta agotar stock.",
+    imageUrl: "/demo/bars/cheese-bacon-macro.webp",
     scheduleLabel: "Activo hasta las 23:00",
   },
   closure: {
@@ -92,6 +94,7 @@ export const BARS_DEMO_ANNOUNCEMENTS: Record<"announcement" | "closure", BarsAnn
     type: "closure",
     title: "Cerrado temporalmente",
     body: "Estamos preparando la parrilla para el turno noche. Volvemos a recibir pedidos muy pronto.",
+    imageUrl: "/demo/bars/bars-portada.webp",
     scheduleLabel: "Reapertura hoy · 18:30",
   },
 };

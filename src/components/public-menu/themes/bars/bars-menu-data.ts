@@ -37,6 +37,65 @@ export type BarsExtraItem = {
   price: number;
 };
 
+export type BarsPromoItem = {
+  id: string;
+  title: string;
+  subtitle: string;
+  price: number;
+  compareAtPrice?: number;
+  badge: string;
+  imageSrc?: string;
+  targetBurgerId?: string;
+};
+
+export type BarsAnnouncementItem = {
+  id: string;
+  type: "announcement" | "closure";
+  title: string;
+  body: string;
+  scheduleLabel?: string;
+};
+
+export const BARS_DEMO_PROMOS: BarsPromoItem[] = [
+  {
+    id: "promo-duo-cheese",
+    title: "2× CHEESE N'BACON EN COMBO",
+    subtitle: "Dos Cheese N'Bacon M (130 gr.) con papas fritas y 2 gaseosas 500 ml.",
+    price: 69,
+    compareAtPrice: 78,
+    badge: "-12% HOY",
+    imageSrc: "/demo/bars/cheese-bacon-macro.webp",
+    targetBurgerId: "cheese-nbacon",
+  },
+  {
+    id: "promo-heart-fries",
+    title: "COMBO HEART ATTACK + WILD STYLE",
+    subtitle: "Heart Attack G (200 gr.) + Wild Style Fries para compartir.",
+    price: 59,
+    compareAtPrice: 64,
+    badge: "PROMO ACTIVA",
+    imageSrc: "/demo/bars/heart-attack-spotlight.webp",
+    targetBurgerId: "heart-attack",
+  },
+];
+
+export const BARS_DEMO_ANNOUNCEMENTS: Record<"announcement" | "closure", BarsAnnouncementItem> = {
+  announcement: {
+    id: "demo-ann-promo",
+    type: "announcement",
+    title: "Jueves de Combo BARS: 2× Cheese N'Bacon a Bs 69",
+    body: "Válido hoy para pedidos en mesa QR, recojo y delivery hasta agotar stock.",
+    scheduleLabel: "Activo hasta las 23:00",
+  },
+  closure: {
+    id: "demo-ann-closure",
+    type: "closure",
+    title: "Cerrado temporalmente",
+    body: "Estamos preparando la parrilla para el turno noche. Volvemos a recibir pedidos muy pronto.",
+    scheduleLabel: "Reapertura hoy · 18:30",
+  },
+};
+
 export const BARS_BURGERS: BarsBurgerItem[] = [
   {
     id: "heart-attack",

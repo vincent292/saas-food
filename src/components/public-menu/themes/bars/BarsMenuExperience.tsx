@@ -3,20 +3,21 @@
 import Image from "next/image";
 import Link from "next/link";
 import {
+  AlertCircle,
   ArrowDown,
   ArrowRight,
   Check,
   Clock3,
-  Flame,
   Home,
   MapPin,
+  Megaphone,
   Minus,
   Plus,
   QrCode,
   ReceiptText,
   Search,
   ShoppingBag,
-  Sparkles,
+  Tag,
   Trash2,
   UserRound,
   UsersRound,
@@ -24,15 +25,20 @@ import {
   X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { PublicCustomerAccountButton } from "@/components/customer/PublicCustomerAccountButton";
 import {
   BARS_BEBIDAS,
   BARS_BURGERS,
+  BARS_DEMO_ANNOUNCEMENTS,
+  BARS_DEMO_PROMOS,
   BARS_EXTRAS,
   BARS_FRIES,
   BARS_POSTRES,
+  type BarsAnnouncementItem,
   type BarsBurgerItem,
   type BarsExtraItem,
+  type BarsPromoItem,
   type BarsSimpleItem,
   type BurgerModeKey,
   type BurgerSizeKey,
@@ -69,7 +75,40 @@ function formatBs(value: number) {
   return `Bs ${value}`;
 }
 
-export function BarsMenuExperience({ displayFontClass }: { displayFontClass: string }) {
+function BurgerIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="2.1"
+      viewBox="0 0 24 24"
+    >
+      <path d="M4 11a8 8 0 0 1 16 0H4Z" />
+      <path d="M3 14.5h18" />
+      <path d="M5 17.5h14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2Z" />
+    </svg>
+  );
+}
+
+type PreviewScenario = "normal" | "promo" | "closure";
+
+export function BarsMenuExperience({
+  displayFontClass,
+  promos: externalPromos,
+  announcement: externalAnnouncement,
+  showScenarioPreview = true,
+}: {
+  displayFontClass: string;
+  promos?: BarsPromoItem[];
+  announcement?: BarsAnnouncementItem | null;
+  showScenarioPreview?: boolean;
+}) {
+  const [scenario, setScenario] = useState<PreviewScenario>("normal");
+  const [dismissedAnnouncementId, setDismissedAnnouncementId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<CategoryTab>("all");
   const [query, setQuery] = useState("");
   const [sizePreviewByBurger, setSizePreviewByBurger] = useState<Record<string, BurgerSizeKey>>({});
@@ -163,8 +202,47 @@ export function BarsMenuExperience({ displayFontClass }: { displayFontClass: str
     [normalizedQuery],
   );
 
+  const activePromos = useMemo(() => {
+    if (externalPromos !== undefined) return externalPromos;
+    return scenario === "promo" ? BARS_DEMO_PROMOS : [];
+  }, [externalPromos, scenario]);
+
+  const activeAnnouncement = useMemo<BarsAnnouncementItem | null>(() => {
+    if (externalAnnouncement !== undefined) return externalAnnouncement;
+    if (scenario === "promo") return BARS_DEMO_ANNOUNCEMENTS.announcement;
+    if (scenario === "closure") return BARS_DEMO_ANNOUNCEMENTS.closure;
+    return null;
+  }, [externalAnnouncement, scenario]);
+
+  const isClosedTemporarily = activeAnnouncement?.type === "closure";
+  const showAnnouncementBanner = Boolean(
+    activeAnnouncement && (activeAnnouncement.type === "closure" || dismissedAnnouncementId !== activeAnnouncement.id),
+  );
+
   const cartCount = useMemo(() => cart.reduce((acc, item) => acc + item.quantity, 0), [cart]);
   const cartTotal = useMemo(() => cart.reduce((acc, item) => acc + item.unitPrice * item.quantity, 0), [cart]);
+
+  function addPromoToCart(promo: BarsPromoItem) {
+    const uid = `promo-${promo.id}`;
+    setOrderConfirmed(false);
+    setCart((prev) => {
+      const existing = prev.find((line) => line.uid === uid);
+      if (existing) {
+        return prev.map((line) => (line.uid === uid ? { ...line, quantity: line.quantity + 1 } : line));
+      }
+      return [
+        ...prev,
+        {
+          uid,
+          title: promo.title,
+          subtitle: promo.badge,
+          unitPrice: promo.price,
+          quantity: 1,
+          imageSrc: promo.imageSrc,
+        },
+      ];
+    });
+  }
 
   function openBurgerCustomizer(burger: BarsBurgerItem, preferredSize?: BurgerSizeKey, preferredMode: BurgerModeKey = "combo") {
     const resolvedSize = preferredSize && burger.sizes.some((s) => s.size === preferredSize) ? preferredSize : burger.sizes[0].size;
@@ -301,34 +379,42 @@ export function BarsMenuExperience({ displayFontClass }: { displayFontClass: str
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_78%_14%,rgba(238,128,5,0.22)_0%,transparent_44%),radial-gradient(circle_at_12%_86%,rgba(238,128,5,0.14)_0%,transparent_48%),linear-gradient(180deg,rgba(6,6,6,0.68)_0%,rgba(10,10,10,0.88)_42%,rgba(8,8,8,0.96)_100%)]" />
       </div>
 
-      {/* Sticky Top Brand Header — seamless #080808 safe-area + discrete BARS utility menu */}
+      {/* Sticky Top Brand Header — seamless #080808 safe-area + real BARS & yopido.shop logos */}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#080808]/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
-            <a className="flex shrink-0 items-center gap-2.5" href="#bars-top">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2.5 px-4 py-3 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3.5">
+            <a className="flex shrink-0 items-center" href="#bars-top">
               <Image
                 alt="BARS"
-                className="h-8 w-auto object-contain sm:h-9"
+                className="h-7 w-auto object-contain sm:h-9"
                 height={44}
                 priority
                 src="/demo/bars/bars-logo.webp"
                 width={130}
               />
             </a>
+            <span aria-hidden="true" className="h-5 w-px shrink-0 bg-white/15" />
             <Link
-              className="hidden items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[11px] font-semibold text-white/75 transition hover:border-white/30 hover:text-white sm:inline-flex"
+              aria-label="Ir a yopido.shop"
+              className="flex min-w-0 shrink items-center opacity-85 transition hover:opacity-100"
               href="/"
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-[#C7F000]" />
-              en yopido.shop
+              <BrandLogo className="h-4 w-auto max-w-[92px] sm:h-5 sm:max-w-[116px]" priority variant="dark" />
             </Link>
           </div>
 
-          <div className="relative flex items-center gap-2 sm:gap-2.5">
-            <span className="hidden items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300 md:inline-flex">
-              <Clock3 className="h-3.5 w-3.5" />
-              Abierto hoy
-            </span>
+          <div className="relative flex shrink-0 items-center gap-2 sm:gap-2.5">
+            {isClosedTemporarily ? (
+              <span className="hidden items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-200 md:inline-flex">
+                <AlertCircle className="h-3.5 w-3.5 text-amber-400" />
+                Cerrado temporalmente
+              </span>
+            ) : (
+              <span className="hidden items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300 md:inline-flex">
+                <Clock3 className="h-3.5 w-3.5" />
+                Abierto hoy
+              </span>
+            )}
             <button
               className="hidden items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3.5 py-2 text-xs font-bold text-white transition hover:border-[#EE8005]/60 hover:bg-white/[0.12] sm:inline-flex"
               onClick={() => setCartOpen(true)}
@@ -355,7 +441,7 @@ export function BarsMenuExperience({ displayFontClass }: { displayFontClass: str
             </button>
 
             <button
-              className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[#EE8005] px-4 text-xs font-black uppercase tracking-wide text-black shadow-[0_8px_24px_-6px_rgba(238,128,5,0.65)] transition hover:brightness-110 active:scale-[0.98]"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[#EE8005] px-3.5 text-xs font-black uppercase tracking-wide text-black shadow-[0_8px_24px_-6px_rgba(238,128,5,0.65)] transition hover:brightness-110 active:scale-[0.98] sm:gap-2 sm:px-4"
               onClick={() => {
                 setAccountMenuOpen(false);
                 setCartOpen(true);
@@ -363,7 +449,7 @@ export function BarsMenuExperience({ displayFontClass }: { displayFontClass: str
               type="button"
             >
               <ShoppingBag className="h-4 w-4 stroke-[2.5]" />
-              <span>Tu pedido</span>
+              <span className="hidden min-[380px]:inline">Tu pedido</span>
               {cartCount > 0 ? (
                 <span className="grid h-5 min-w-5 place-items-center rounded-full bg-black px-1.5 text-[11px] font-black text-[#EE8005]">
                   {cartCount}
@@ -421,13 +507,87 @@ export function BarsMenuExperience({ displayFontClass }: { displayFontClass: str
         </div>
       </header>
 
+      {/* BARS-Themed Restaurant Announcement / Temporary Closure Banner */}
+      {showAnnouncementBanner && activeAnnouncement ? (
+        <div className="relative z-20 mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
+          <div
+            className={cn(
+              "flex flex-col gap-3 rounded-2xl border p-4 backdrop-blur-md sm:flex-row sm:items-center sm:justify-between",
+              activeAnnouncement.type === "closure"
+                ? "border-amber-500/45 bg-[#1B130D]/95 text-amber-50"
+                : "border-[#EE8005]/45 bg-[#171412]/95 text-white",
+            )}
+            role="status"
+          >
+            <div className="flex min-w-0 items-start gap-3">
+              <span
+                className={cn(
+                  "mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl",
+                  activeAnnouncement.type === "closure"
+                    ? "bg-amber-500/20 text-amber-400"
+                    : "bg-[#EE8005] text-black",
+                )}
+              >
+                {activeAnnouncement.type === "closure" ? (
+                  <AlertCircle className="h-4 w-4 stroke-[2.5]" />
+                ) : (
+                  <Megaphone className="h-4 w-4 stroke-[2.5]" />
+                )}
+              </span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-black tracking-tight text-white">
+                    {activeAnnouncement.title}
+                  </p>
+                  {activeAnnouncement.scheduleLabel ? (
+                    <span
+                      className={cn(
+                        "rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider",
+                        activeAnnouncement.type === "closure"
+                          ? "bg-amber-500/20 text-amber-300"
+                          : "bg-[#EE8005]/20 text-[#EE8005]",
+                      )}
+                    >
+                      {activeAnnouncement.scheduleLabel}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-0.5 text-xs leading-relaxed text-white/75">{activeAnnouncement.body}</p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
+              {activeAnnouncement.type === "announcement" && activePromos.length > 0 ? (
+                <a
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[#EE8005] px-4 text-xs font-black uppercase text-black transition hover:brightness-110"
+                  href="#promos"
+                >
+                  <Tag className="h-3.5 w-3.5 stroke-[2.5]" />
+                  Ver promos
+                </a>
+              ) : null}
+              {activeAnnouncement.type !== "closure" ? (
+                <button
+                  aria-label="Cerrar anuncio"
+                  className="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white/75 transition hover:bg-white/20 hover:text-white"
+                  onClick={() => setDismissedAnnouncementId(activeAnnouncement.id)}
+                  type="button"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {/* HERO SECTION — Proposal C Immersive Smokehouse + Blurred Portada + Floating Cutout Burger (SIN FONDO!) */}
       <section className="relative z-10 overflow-hidden border-b border-white/10" id="bars-top">
         <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 pb-12 pt-8 sm:px-6 sm:pb-16 sm:pt-12 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-10 lg:px-8 lg:pb-20 lg:pt-14">
           <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-[#EE8005]/40 bg-[#EE8005]/15 px-3 py-1 text-xs font-extrabold uppercase tracking-[0.12em] text-[#EE8005]">
-                <Flame className="h-3.5 w-3.5" />
+                <BurgerIcon className="h-3.5 w-3.5" />
                 Hamburguesería · Cochabamba
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-xs font-semibold text-white/80">
@@ -475,14 +635,26 @@ export function BarsMenuExperience({ displayFontClass }: { displayFontClass: str
                 Ver la carta
                 <ArrowDown className="h-4 w-4 stroke-[2.5]" />
               </a>
-              <button
-                className="inline-flex min-h-12 items-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-5 text-sm font-bold text-white backdrop-blur-md transition hover:border-[#EE8005] hover:bg-white/[0.12]"
-                onClick={() => openBurgerCustomizer(BARS_BURGERS[0], "G", "combo")}
-                type="button"
-              >
-                <Sparkles className="h-4 w-4 text-[#EE8005]" />
-                Armar Heart Attack
-              </button>
+
+              {/* Smart secondary CTA: goes straight to Promos when active promos exist, otherwise Armar Heart Attack */}
+              {activePromos.length > 0 ? (
+                <a
+                  className="inline-flex min-h-12 items-center gap-2 rounded-full border border-[#EE8005]/50 bg-[#EE8005]/12 px-5 text-sm font-black text-white backdrop-blur-md transition hover:border-[#EE8005] hover:bg-[#EE8005]/20"
+                  href="#promos"
+                >
+                  <Tag className="h-4 w-4 text-[#EE8005]" />
+                  Promos activas ({activePromos.length})
+                </a>
+              ) : (
+                <button
+                  className="inline-flex min-h-12 items-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-5 text-sm font-bold text-white backdrop-blur-md transition hover:border-[#EE8005] hover:bg-white/[0.12]"
+                  onClick={() => openBurgerCustomizer(BARS_BURGERS[0], "G", "combo")}
+                  type="button"
+                >
+                  <BurgerIcon className="h-4 w-4 text-[#EE8005]" />
+                  Armar Heart Attack
+                </button>
+              )}
             </div>
           </div>
 
@@ -510,14 +682,14 @@ export function BarsMenuExperience({ displayFontClass }: { displayFontClass: str
                 width={760}
               />
 
-              {/* Floating subtle price callout pill */}
+              {/* Floating subtle price callout pill using real BARS Cristo-A mark (no AI flame icon) */}
               <button
                 className="absolute -bottom-2 left-2 inline-flex items-center gap-2.5 rounded-2xl border border-white/15 bg-[#141416]/90 px-3.5 py-2 text-left shadow-2xl backdrop-blur-xl transition hover:border-[#EE8005] sm:left-4"
                 onClick={() => openBurgerCustomizer(BARS_BURGERS[2], "G", "combo")}
                 type="button"
               >
-                <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#EE8005] text-black">
-                  <Flame className="h-4 w-4 stroke-[2.5]" />
+                <span className="grid h-9 w-9 place-items-center overflow-hidden rounded-xl bg-black/80 p-1.5 ring-1 ring-[#EE8005]/40">
+                  <Image alt="" className="h-full w-full object-contain" height={28} src="/demo/bars/bars-icon.webp" width={28} />
                 </span>
                 <span>
                   <span className="block text-[11px] font-bold uppercase tracking-wider text-white/65">
@@ -579,6 +751,76 @@ export function BarsMenuExperience({ displayFontClass }: { displayFontClass: str
 
       {/* MAIN MENU CONTENT */}
       <main className="relative z-10 mx-auto max-w-7xl space-y-16 px-4 pb-32 pt-10 sm:px-6 sm:pt-14 lg:px-8">
+        {/* 0. ACTIVE PROMOS SECTION — Appears automatically when owner activates promos */}
+        {activePromos.length > 0 ? (
+          <section className="space-y-6" id="promos">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-[0.18em] text-[#EE8005]">
+                  <Tag className="h-3.5 w-3.5" />
+                  Solo por hoy
+                </p>
+                <h2 className={cn(displayFontClass, "mt-1 text-4xl font-black uppercase tracking-tight text-white sm:text-5xl")}>
+                  PROMOS ACTIVAS
+                </h2>
+              </div>
+            </div>
+
+            <div className="grid gap-5 md:grid-cols-2">
+              {activePromos.map((promo) => (
+                <div
+                  className="group relative flex flex-col justify-between gap-4 rounded-[28px] border border-[#EE8005]/45 bg-[#171412]/90 p-5 backdrop-blur-md transition hover:border-[#EE8005] sm:flex-row sm:items-center sm:p-6"
+                  key={promo.id}
+                >
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <span className="inline-flex items-center rounded-full bg-[#EE8005] px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider text-black">
+                      {promo.badge}
+                    </span>
+                    <h3 className={cn(displayFontClass, "text-3xl font-black uppercase leading-none text-white")}>
+                      {promo.title}
+                    </h3>
+                    <p className="text-xs leading-relaxed text-white/75">{promo.subtitle}</p>
+                    <div className="flex flex-wrap items-center gap-3 pt-2">
+                      <span className="text-2xl font-black tabular-nums text-[#EE8005]">
+                        {formatBs(promo.price)}
+                      </span>
+                      {promo.compareAtPrice ? (
+                        <span className="text-sm font-bold tabular-nums text-white/45 line-through">
+                          {formatBs(promo.compareAtPrice)}
+                        </span>
+                      ) : null}
+                      <button
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[#EE8005] px-4 text-xs font-black uppercase text-black transition hover:brightness-110"
+                        onClick={() => addPromoToCart(promo)}
+                        type="button"
+                      >
+                        <Plus className="h-3.5 w-3.5 stroke-[3]" />
+                        Agregar promo
+                      </button>
+                    </div>
+                  </div>
+
+                  {promo.imageSrc ? (
+                    <div className="relative mx-auto h-32 w-36 shrink-0 sm:mx-0">
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-3 rounded-full bg-[#EE8005]/25 blur-2xl"
+                      />
+                      <Image
+                        alt={promo.title}
+                        className="relative z-10 h-full w-full object-contain drop-shadow-[0_18px_22px_rgba(0,0,0,0.9)]"
+                        fill
+                        sizes="150px"
+                        src={promo.imageSrc}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
         {/* 1. SIGNATURE BURGERS — Cutout Floating Burgers (SIN FONDO!) */}
         {showBurgers && featuredBurgers.length > 0 ? (
           <section className="relative space-y-8">
@@ -1032,6 +1274,48 @@ export function BarsMenuExperience({ displayFontClass }: { displayFontClass: str
             </section>
           ) : null}
         </div>
+
+        {/* Discrete Demo State Preview Bar — lets the owner test Normal vs Promo vs Closure aesthetics live */}
+        {showScenarioPreview ? (
+          <section className="rounded-2xl border border-white/10 bg-[#121214]/90 p-4 backdrop-blur-md">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[#EE8005]">
+                  Simulador de estados (vista previa)
+                </p>
+                <p className="text-xs text-white/65">
+                  Prueba cómo se adapta el menú cuando activas promos o un aviso de cerrado temporal.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    ["normal", "Sin promos"],
+                    ["promo", "Con promo + anuncio"],
+                    ["closure", "Cerrado temporal"],
+                  ] as [PreviewScenario, string][]
+                ).map(([key, label]) => (
+                  <button
+                    className={cn(
+                      "rounded-full px-3 py-1.5 text-xs font-bold transition",
+                      scenario === key
+                        ? "bg-[#EE8005] text-black"
+                        : "border border-white/15 bg-white/[0.05] text-white/75 hover:text-white",
+                    )}
+                    key={key}
+                    onClick={() => {
+                      setDismissedAnnouncementId(null);
+                      setScenario(key);
+                    }}
+                    type="button"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+        ) : null}
       </main>
 
       {/* FLOATING STICKY CART BAR */}

@@ -17,6 +17,40 @@ const defaultR2Region = "auto";
 const privateUrlPrefix = "/api/storage/private";
 const whatsappImageMaxBytes = 5 * 1024 * 1024;
 const whatsappImageMaxSide = 1600;
+const webpConvertibleMimeTypes = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/avif",
+  "image/tiff",
+  "image/heic",
+  "image/heif",
+  "image/bmp",
+]);
+
+async function ensureSilentWebp(file: File): Promise<File> {
+  const mime = (file.type || "").toLowerCase();
+  if (!mime.startsWith("image/") || mime === "image/webp" || mime === "image/svg+xml" || mime === "image/gif") {
+    return file;
+  }
+  if (!webpConvertibleMimeTypes.has(mime)) {
+    return file;
+  }
+  try {
+    const buffer = await sharp(Buffer.from(await file.arrayBuffer()))
+      .rotate()
+      .webp({ quality: 92, smartSubsample: true, effort: 4 })
+      .toBuffer();
+    const arrayBuffer = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer;
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "imagen";
+    return new File([arrayBuffer], `${baseName}.webp`, {
+      type: "image/webp",
+      lastModified: Date.now(),
+    });
+  } catch {
+    return file;
+  }
+}
 
 let r2Client: S3Client | null = null;
 
@@ -69,10 +103,12 @@ function extensionFromFile(file: File) {
   return file.type.split("/").pop() || "bin";
 }
 
-export async function uploadPublicImage(file: File | null, folder: string) {
+export async function uploadPublicImage(file: File | null, folder: string, options?: { skipWebpConversion?: boolean }) {
   if (!file || file.size === 0) {
     return null;
   }
+
+  const preparedFile = options?.skipWebpConversion ? file : await ensureSilentWebp(file);
 
   const r2 = getR2Client();
   if (r2) {
@@ -80,19 +116,19 @@ export async function uploadPublicImage(file: File | null, folder: string) {
       throw new Error("R2_PUBLIC_URL is required to upload public assets to R2.");
     }
 
-    const extension = extensionFromFile(file);
+    const extension = extensionFromFile(preparedFile);
     const path = `${folder}/${crypto.randomUUID()}.${extension}`;
-    await putR2Object(r2.client, r2.config.publicBucket, path, file, "public, max-age=31536000, immutable");
+    await putR2Object(r2.client, r2.config.publicBucket, path, preparedFile, "public, max-age=31536000, immutable");
     return `${r2.config.publicUrl}/${path}`;
   }
 
   const supabase = createAdminClient();
   if (!supabase) throw new Error("Public storage is not configured.");
-  const extension = extensionFromFile(file);
+  const extension = extensionFromFile(preparedFile);
   const path = `${folder}/${crypto.randomUUID()}.${extension}`;
-  const { error } = await supabase.storage.from(supabaseBucketName).upload(path, file, {
+  const { error } = await supabase.storage.from(supabaseBucketName).upload(path, preparedFile, {
     cacheControl: "3600",
-    contentType: file.type,
+    contentType: preparedFile.type,
     upsert: false,
   });
 
@@ -110,7 +146,7 @@ export async function uploadPublicWhatsAppImage(file: File | null, folder: strin
   }
 
   const image = await createWhatsAppJpegFile(file);
-  return uploadPublicImage(image, `${folder}/whatsapp`);
+  return uploadPublicImage(image, `${folder}/whatsapp`, { skipWebpConversion: true });
 }
 
 export async function uploadPrivateFile(file: File | null, folder: string) {
@@ -118,14 +154,16 @@ export async function uploadPrivateFile(file: File | null, folder: string) {
     return null;
   }
 
+  const preparedFile = await ensureSilentWebp(file);
+
   const r2 = getR2Client();
   if (!r2 || r2.config.privateBucket === r2.config.publicBucket) {
     throw new Error("Private storage is not configured.");
   }
 
-  const extension = extensionFromFile(file);
+  const extension = extensionFromFile(preparedFile);
   const path = `${folder}/${crypto.randomUUID()}.${extension}`;
-  await putR2Object(r2.client, r2.config.privateBucket, path, file, "private, no-store");
+  await putR2Object(r2.client, r2.config.privateBucket, path, preparedFile, "private, no-store");
   return privateObjectUrl(path);
 }
 
@@ -134,19 +172,21 @@ export async function uploadTemporaryPublicImage(file: File | null, folder: stri
     return null;
   }
 
+  const preparedFile = await ensureSilentWebp(file);
+
   const r2 = getR2Client();
   if (r2) {
     if (!r2.config.publicUrl) {
       throw new Error("R2_PUBLIC_URL is required to upload public assets to R2.");
     }
 
-    const extension = extensionFromFile(file);
+    const extension = extensionFromFile(preparedFile);
     const path = `${folder}/${crypto.randomUUID()}.${extension}`;
-    await putR2Object(r2.client, r2.config.publicBucket, path, file, `public, max-age=${maxAgeSeconds}`, new Date(Date.now() + maxAgeSeconds * 1000));
+    await putR2Object(r2.client, r2.config.publicBucket, path, preparedFile, `public, max-age=${maxAgeSeconds}`, new Date(Date.now() + maxAgeSeconds * 1000));
     return `${r2.config.publicUrl}/${path}`;
   }
 
-  return uploadPublicImage(file, folder);
+  return uploadPublicImage(preparedFile, folder);
 }
 
 export async function deletePublicFileUrl(url?: string | null) {

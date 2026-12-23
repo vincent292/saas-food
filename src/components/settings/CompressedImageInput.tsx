@@ -1,12 +1,11 @@
 "use client";
 
-import { ImagePlus } from "lucide-react";
-import { type RefObject, useEffect, useRef, useState } from "react";
-import { Input } from "@/components/ui/Input";
+import { ImagePlus, UploadCloud } from "lucide-react";
+import { type DragEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils/cn";
 
-const MAX_IMAGE_BYTES = 2.8 * 1024 * 1024;
-const MAX_IMAGE_SIDE = 1800;
+const MAX_IMAGE_BYTES = 3.5 * 1024 * 1024;
+const MAX_IMAGE_SIDE = 2400;
 
 export function CompressedImageInput({
   name,
@@ -33,7 +32,10 @@ export function CompressedImageInput({
 }) {
   const fallbackInputRef = useRef<HTMLInputElement>(null);
   const resolvedInputRef = inputRef ?? fallbackInputRef;
-  const [message, setMessage] = useState("");
+  const dragDepthRef = useRef(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const [selectedLabel, setSelectedLabel] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
 
   useEffect(() => {
@@ -44,10 +46,11 @@ export function CompressedImageInput({
     };
   }, [previewUrl]);
 
-  async function handleChange(files: FileList | null | undefined) {
+  async function handleChange(files: FileList | File[] | null | undefined) {
     const selectedFiles = Array.from(files ?? []);
+    setErrorMessage("");
     if (!selectedFiles.length) {
-      setMessage("");
+      setSelectedLabel("");
       setPreviewUrl("");
       onPreviewUrlChange?.("");
       return;
@@ -55,34 +58,27 @@ export function CompressedImageInput({
 
     try {
       const dataTransfer = new DataTransfer();
-      let originalBytes = 0;
-      let optimizedBytes = 0;
-      let imageCount = 0;
-      let documentCount = 0;
       let firstPreviewFile: File | null = null;
+      const acceptedNames: string[] = [];
 
       for (const file of selectedFiles) {
-        originalBytes += file.size;
-
         if (file.type.startsWith("image/")) {
-          const compressed = await compressImage(file);
-          dataTransfer.items.add(compressed);
-          optimizedBytes += compressed.size;
-          imageCount += 1;
-          firstPreviewFile ??= compressed;
+          const converted = await toHighQualityWebp(file);
+          dataTransfer.items.add(converted);
+          acceptedNames.push(file.name);
+          firstPreviewFile ??= converted;
           continue;
         }
 
         if (acceptPdf && file.type === "application/pdf") {
           dataTransfer.items.add(file);
-          optimizedBytes += file.size;
-          documentCount += 1;
+          acceptedNames.push(file.name);
           continue;
         }
       }
 
       if (!dataTransfer.files.length) {
-        setMessage("");
+        setSelectedLabel("");
         setPreviewUrl("");
         onPreviewUrlChange?.("");
         return;
@@ -99,77 +95,169 @@ export function CompressedImageInput({
       const nextPreviewUrl = firstPreviewFile ? URL.createObjectURL(firstPreviewFile) : "";
       setPreviewUrl(nextPreviewUrl);
       onPreviewUrlChange?.(nextPreviewUrl);
-      const originalMb = originalBytes / 1024 / 1024;
-      const optimizedMb = optimizedBytes / 1024 / 1024;
-      const suffix = documentCount ? ` + ${documentCount} PDF` : "";
-      setMessage(`${imageCount > 1 ? `${imageCount} imagenes WebP` : imageCount === 1 ? "WebP listo" : "Archivo listo"}${suffix}: ${originalMb.toFixed(1)} MB -> ${optimizedMb.toFixed(1)} MB`);
+      setSelectedLabel(
+        acceptedNames.length > 1
+          ? `${acceptedNames.length} archivos seleccionados`
+          : (acceptedNames[0] ?? ""),
+      );
     } catch {
-      setMessage("No se pudo optimizar la imagen. Intenta con imagenes menores a 3 MB.");
+      setErrorMessage("No se pudo procesar la imagen. Intenta con otro archivo.");
     }
   }
 
+  function handleDragEnter(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepthRef.current += 1;
+    setIsDragging(true);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!isDragging) setIsDragging(true);
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDragging(false);
+    }
+  }
+
+  function handleDrop(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepthRef.current = 0;
+    setIsDragging(false);
+    void handleChange(event.dataTransfer?.files);
+  }
+
+  const hidePreview = previewClassName?.split(/\s+/).includes("hidden");
+
   return (
-    <label className={cn("block space-y-2 text-sm font-semibold text-[var(--color-body)]", className)}>
-      <span>{label}</span>
-      <div className="grid gap-3 sm:grid-cols-[120px_1fr] sm:items-center">
-        <div className={cn("grid aspect-[4/3] min-h-24 place-items-center overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--color-surface)] text-[var(--muted)]", previewClassName)}>
-          {previewUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img alt={label} className="h-full w-full object-cover" src={previewUrl} />
+    <label
+      className={cn("block space-y-2 text-sm font-semibold text-[var(--color-body)]", className)}
+      onDragEnter={handleDragEnter}
+      onDragLeave={handleDragLeave}
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
+    >
+      <span className="block text-xs font-black uppercase tracking-[0.1em] text-[var(--muted)]">{label}</span>
+
+      <div
+        className={cn(
+          "group relative cursor-pointer rounded-2xl border-2 border-dashed p-3 transition-all",
+          isDragging
+            ? "border-[var(--primary)] bg-[var(--primary-light)] ring-4 ring-[var(--accent-ring)]"
+            : "border-[var(--border-strong)] bg-[var(--color-surface)] hover:border-[var(--primary)] hover:bg-white",
+          hidePreview ? "flex items-center gap-3" : "grid gap-3 sm:grid-cols-[104px_1fr] sm:items-center",
+        )}
+      >
+        <input
+          accept={acceptPdf ? "image/*,.pdf" : "image/*"}
+          className="sr-only"
+          multiple={multiple}
+          name={name}
+          onChange={(event) => void handleChange(event.currentTarget.files)}
+          ref={resolvedInputRef}
+          required={required}
+          type="file"
+        />
+
+        {!hidePreview ? (
+          <div
+            className={cn(
+              "grid aspect-[4/3] min-h-24 place-items-center overflow-hidden rounded-xl border border-[var(--border)] bg-white text-[var(--muted)]",
+              previewClassName,
+            )}
+          >
+            {previewUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img alt={label} className="h-full w-full object-cover" src={previewUrl} />
+            ) : (
+              <ImagePlus className="h-6 w-6 transition-transform group-hover:scale-105" />
+            )}
+          </div>
+        ) : null}
+
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex items-center gap-2 text-sm font-bold text-[var(--color-heading)]">
+            <UploadCloud className={cn("h-4 w-4 shrink-0 text-[var(--primary)]", isDragging && "animate-bounce")} />
+            <span className="truncate">
+              {isDragging
+                ? "Suelta aquí para cargar"
+                : selectedLabel || (acceptPdf ? "Arrastra una imagen o PDF, o haz clic" : "Arrastra tu imagen aquí o haz clic")}
+            </span>
+          </div>
+          {help ? (
+            <p className="text-xs font-medium leading-5 text-[var(--muted)]">{help}</p>
           ) : (
-            <ImagePlus className="h-6 w-6" />
+            <p className="text-xs font-medium leading-5 text-[var(--muted)]">
+              {acceptPdf ? "Imagen o PDF" : "JPG, PNG o imagen desde tu dispositivo"}
+            </p>
           )}
-        </div>
-        <div className="min-w-0 space-y-2">
-          <Input accept={acceptPdf ? "image/*,.pdf" : "image/*"} multiple={multiple} name={name} onChange={(event) => handleChange(event.currentTarget.files)} ref={resolvedInputRef} required={required} type="file" />
-          <p className="text-xs font-semibold leading-5 text-[var(--muted)]">
-            {help ?? (acceptPdf ? "Sube imagen o PDF. Las imagenes se convierten a WebP y se reducen hasta 1800 px." : "Sube JPG, PNG o WebP. Se convierte a WebP y se reduce hasta 1800 px para cargar mas rapido.")}
-          </p>
-          {message ? <span className="block text-xs font-black text-[var(--color-success-strong)]">{message}</span> : null}
+          {errorMessage ? <span className="block text-xs font-bold text-[var(--color-danger)]">{errorMessage}</span> : null}
         </div>
       </div>
     </label>
   );
 }
 
-async function compressImage(file: File) {
+async function toHighQualityWebp(file: File): Promise<File> {
+  if (file.type === "image/svg+xml" || file.type === "image/gif") {
+    return file;
+  }
+  if (file.type === "image/webp" && file.size <= MAX_IMAGE_BYTES) {
+    return file;
+  }
+
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height));
-  const width = Math.max(1, Math.round(bitmap.width * scale));
-  const height = Math.max(1, Math.round(bitmap.height * scale));
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
+  try {
+    const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
 
-  const context = canvas.getContext("2d");
-  if (!context) {
-    throw new Error("Canvas no disponible");
+    const context = canvas.getContext("2d");
+    if (!context) {
+      return file;
+    }
+
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+    context.drawImage(bitmap, 0, 0, width, height);
+
+    let quality = 0.94;
+    let blob = await canvasToWebpBlob(canvas, quality);
+
+    while (blob.size > MAX_IMAGE_BYTES && quality > 0.8) {
+      quality -= 0.04;
+      blob = await canvasToWebpBlob(canvas, quality);
+    }
+
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "imagen";
+    return new File([blob], `${baseName}.webp`, {
+      type: "image/webp",
+      lastModified: Date.now(),
+    });
+  } finally {
+    bitmap.close();
   }
-
-  context.drawImage(bitmap, 0, 0, width, height);
-
-  let quality = 0.86;
-  let blob = await canvasToBlob(canvas, quality);
-
-  while (blob.size > MAX_IMAGE_BYTES && quality > 0.48) {
-    quality -= 0.08;
-    blob = await canvasToBlob(canvas, quality);
-  }
-
-  return new File([blob], file.name.replace(/\.[^.]+$/, ".webp"), {
-    type: "image/webp",
-    lastModified: Date.now(),
-  });
 }
 
-function canvasToBlob(canvas: HTMLCanvasElement, quality: number) {
+function canvasToWebpBlob(canvas: HTMLCanvasElement, quality: number) {
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (blob) => {
         if (blob) {
           resolve(blob);
         } else {
-          reject(new Error("No se pudo crear WebP"));
+          reject(new Error("webp-encode-failed"));
         }
       },
       "image/webp",

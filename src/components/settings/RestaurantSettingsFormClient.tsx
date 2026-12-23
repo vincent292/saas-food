@@ -487,7 +487,7 @@ export function RestaurantSettingsFormClient({
               )}
             </FieldSelect>
             <Textarea className="md:col-span-2" defaultValue={restaurant.description} name="description" placeholder="Descripcion del negocio" />
-            <CompressedImageInput help="Recomendado: cuadrado 800 x 800 px. Se subira optimizado en WebP." label="Logo" name="logoFile" previewClassName="aspect-square" />
+            <CompressedImageInput help="Recomendado: cuadrado 800 x 800 px." label="Logo" name="logoFile" previewClassName="aspect-square" />
             <CompressedImageInput help="Recomendado: 1600 x 900 px o similar. Evita texto pequeno dentro de la imagen." label="Banner" name="bannerFile" />
             <div className="rounded-2xl border border-[var(--border)] p-4 text-sm font-semibold text-[var(--color-body)] md:col-span-2">
               El {catalogLabelTitle.toLowerCase()} publico <strong>{publicRestaurantPath(restaurant.slug)}</strong> solo recibe pedidos cuando el negocio esta activo.

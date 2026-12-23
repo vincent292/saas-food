@@ -19,6 +19,7 @@ import {
 } from "@/app/r/actions";
 import { GoogleLocationFields } from "@/components/location/GoogleLocationFields";
 import { ReceiptViewerButton } from "@/components/payments/ReceiptViewerButton";
+import { CompressedImageInput } from "@/components/settings/CompressedImageInput";
 import type { BrasaTheme } from "@/lib/utils/brasa-demo";
 import { ProductOptionModal, type ProductConfigMap } from "@/components/public-menu/PublicRestaurantOrderClient";
 import { Badge } from "@/components/ui/Badge";
@@ -877,10 +878,7 @@ export function GroupOrderSessionClient({
                   <input name="sessionToken" type="hidden" value={session.publicToken} />
                   <input name="participantToken" type="hidden" value={participantToken} />
                   <input name="paymentStatus" type="hidden" value="qr_uploaded" />
-                  <label className="grid gap-1 text-xs font-black">
-                    Comprobante QR individual
-                    <Input accept="image/png,image/jpeg,image/webp,image/avif,application/pdf" name="paymentReceiptFile" type="file" />
-                  </label>
+                  <CompressedImageInput acceptPdf label="Comprobante QR individual" name="paymentReceiptFile" previewClassName="hidden" />
                   <Input name="paymentNote" placeholder="Nota opcional del pago" />
                   <button className={buttonClasses("primary", "min-h-10 w-full text-xs")} type="submit">
                     Enviar comprobante
@@ -948,10 +946,7 @@ export function GroupOrderSessionClient({
                     <input className="mt-0.5 h-4 w-4" defaultChecked={session.multisiteEnabled} disabled={!canModifyGroup} name="multisiteEnabled" type="checkbox" />
                     <span><span className="block">Permitir pedido multi-local</span><span className="mt-1 block text-xs font-semibold text-[var(--muted)]">El grupo podrá sumar hasta tres locales y usar una sola entrega. Solo delivery en efectivo al finalizar.</span></span>
                   </label>
-                  {!session.bankPayments ? <label className="grid gap-1 text-sm font-black">
-                    Cambiar QR del host
-                    <Input accept="image/png,image/jpeg,image/webp,image/avif" name="hostQrFile" type="file" />
-                  </label> : null}
+                  {!session.bankPayments ? <CompressedImageInput label="Cambiar QR del host" name="hostQrFile" previewClassName="hidden" /> : null}
                   <button className={buttonClasses("secondary", "w-full")} disabled={!canModifyGroup} type="submit">
                     Guardar cobro
                   </button>
@@ -1082,10 +1077,7 @@ export function GroupOrderSessionClient({
                       ))}
                     </div>
                   </div>}
-                  {!session.bankPayments && !isMultisiteCheckout ? <label className="grid gap-1 text-sm font-black">
-                    Comprobante final si paga QR
-                    <Input accept="image/png,image/jpeg,image/webp,image/avif,application/pdf" name="paymentReceiptFile" type="file" />
-                  </label> : null}
+                  {!session.bankPayments && !isMultisiteCheckout ? <CompressedImageInput acceptPdf label="Comprobante final si paga QR" name="paymentReceiptFile" previewClassName="hidden" /> : null}
                   <div className="rounded-[1rem] bg-[var(--primary-light)] p-3 text-sm font-black text-[var(--primary)]">
                     <div className="flex justify-between gap-3">
                       <span>Productos</span>

@@ -182,7 +182,7 @@ export default async function SupportPage({
                 <Textarea className="lg:col-span-2" name="description" placeholder="Detalle del caso" />
                 <div className="space-y-2 text-sm font-semibold text-[var(--color-body)] lg:col-span-2">
                   Screenshots
-                  <CompressedImageInput help="Hasta 5 imagenes. Se convertiran a WebP antes de subir." label="Screenshots" multiple name="attachments" />
+                  <CompressedImageInput help="Hasta 5 imágenes." label="Screenshots" multiple name="attachments" />
                   <span className="block text-xs text-[var(--color-secondary-text)]">Hasta 5 imagenes de 5 MB cada una.</span>
                 </div>
                 <div className="lg:col-span-2">

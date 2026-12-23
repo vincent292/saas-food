@@ -515,14 +515,14 @@ export function OwnerRestaurantCreateFormClient({
                   </FieldLabel>
 
                   <CompressedImageInput
-                    help="Recomendado: cuadrado 800 x 800 px. Se subirá optimizado en WebP."
+                    help="Recomendado: cuadrado 800 x 800 px."
                     label="Logo"
                     name="logoFile"
                     onPreviewUrlChange={setLogoPreviewUrl}
                     previewClassName="aspect-square"
                   />
                   <CompressedImageInput
-                    help="Recomendado: 1600 x 900 px o similar. Evita texto pequeño dentro de la imagen."
+                    help="Recomendado: 1600 x 900 px. Evita texto pequeño dentro de la imagen."
                     label="Banner"
                     name="bannerFile"
                   />

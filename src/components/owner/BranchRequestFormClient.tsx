@@ -53,7 +53,7 @@ export function BranchRequestFormClient({
       </div>
 
       <Textarea disabled={formDisabled} name="reason" placeholder="Comentario opcional para el superadmin" />
-      <CompressedImageInput acceptPdf className="rounded-2xl border border-[var(--border)] p-4" help="Obligatorio: captura o PDF del pago. Las imagenes se optimizan en WebP." label="Comprobante de pago" name="paymentProofFile" required />
+      <CompressedImageInput acceptPdf className="rounded-2xl border border-[var(--border)] p-4" help="Obligatorio: captura o PDF del pago." label="Comprobante de pago" name="paymentProofFile" required />
       <button className={buttonClasses("primary", "w-full")} disabled={formDisabled} type="submit">
         {disabled ? "Solicitud pendiente" : "Enviar solicitud"}
       </button>
